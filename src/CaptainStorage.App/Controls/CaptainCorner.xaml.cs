@@ -122,7 +122,7 @@ public partial class CaptainCorner : UserControl
         _pop.Stop();
         _type.Stop();
         _parrotTalking = parrot;
-        Frame.SetResourceReference(Border.BorderBrushProperty, parrot ? "ParrotBrush" : "AccentBrush");
+        BubbleFrame.SetResourceReference(Border.BorderBrushProperty, parrot ? "ParrotBrush" : "AccentBrush");
         TailTip.SetResourceReference(Shape.FillProperty, parrot ? "ParrotBrush" : "AccentBrush");
         PlaceTail();
         Bubble.Visibility = Visibility.Visible;

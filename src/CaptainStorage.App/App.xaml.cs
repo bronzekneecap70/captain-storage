@@ -11,7 +11,7 @@ public partial class App : Application
     {
         // Layout check for test builds: screenshots of every page at three sizes, then close.
         var shots = Array.IndexOf(e.Args, "--screenshots");
-        if (shots >= 0 && shots + 1 < e.Args.Length) MainWindow.ScreenshotFolder = Path.GetFullPath(e.Args[shots + 1]);
+        if (shots >= 0 && shots + 1 < e.Args.Length) global::CaptainStorage.App.MainWindow.ScreenshotFolder = Path.GetFullPath(e.Args[shots + 1]);
 
         DispatcherUnhandledException += OnUnhandledException;
         Log.CleanUpOldFiles();

@@ -18,7 +18,7 @@
             </Grid.RowDefinitions>
 
             <!-- 8-bit frame: colored outer line, dark inner line, square corners with the corner pixel cut out -->
-            <Border x:Name="Frame" Grid.Row="0" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="3" SnapsToDevicePixels="True">
+            <Border x:Name="BubbleFrame" Grid.Row="0" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="3" SnapsToDevicePixels="True">
                 <Border BorderBrush="{DynamicResource InkBrush}" BorderThickness="3" Background="{DynamicResource BubbleBrush}"
                         Padding="12,9,12,10" SnapsToDevicePixels="True">
                     <TextBlock x:Name="BubbleText" Width="226" TextWrapping="Wrap" FontFamily="{StaticResource BubbleFont}"

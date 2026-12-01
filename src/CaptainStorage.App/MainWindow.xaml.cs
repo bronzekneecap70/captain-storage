@@ -347,8 +347,12 @@ public partial class MainWindow : Window
         for (var i = 0; i < chain.Count; i++)
         {
             var node = chain[i];
-            if (i > 0) Crumbs.Children.Add(new TextBlock { Text = "›", Margin = new Thickness(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center,
-                                                           Foreground = (System.Windows.Media.Brush)FindResource("MutedBrush") });
+            if (i > 0)
+            {
+                var arrow = new TextBlock { Text = "›", Margin = new Thickness(6, 0, 6, 4), VerticalAlignment = VerticalAlignment.Center };
+                arrow.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                Crumbs.Children.Add(arrow);
+            }
             var crumb = new Button
             {
                 Content = i == 0 ? node.Path.TrimEnd('\\') : node.Name,
