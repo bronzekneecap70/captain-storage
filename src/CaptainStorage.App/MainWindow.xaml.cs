@@ -164,7 +164,7 @@ public partial class MainWindow : Window
                 ? "Tick a group to move it to the Recycle Bin."
                 : $"{cleanTicked.Sum(r => r.Group.Files.Count):N0} files ticked · {Sizes.Text(cleanTicked.Sum(r => r.Group.Size))}",
             Tab.Dupes when _dupesBusy => "Comparing files. Nothing is changed.",
-            Tab.Downloads or Tab.Files or Tab.Dupes when (_tab == Tab.Files && _scan is not null) || _tab == Tab.Downloads || _dupes.Count > 0 => ticked.Count == 0
+            Tab.Downloads or Tab.Files or Tab.Dupes when (_tab == Tab.Files && _scan is not null) || (_tab == Tab.Downloads && _downloadRows.Count > 0) || (_tab == Tab.Dupes && _dupes.Count > 0) => ticked.Count == 0
                 ? "Tick the files you want to move to the Recycle Bin."
                 : $"{ticked.Count} file{(ticked.Count == 1 ? "" : "s")} ticked · {Sizes.Text(ticked.Sum(r => r.File.Size))}",
             Tab.Folders when _folder is not null => $"{_folder.Path} · {Sizes.Text(_folder.Size)}",
