@@ -12,6 +12,15 @@ Your guide is **Captain Gigabeard**, a pixel-art pirate, with his parrot **Parro
 
 > **Status:** test build (0.1.0-beta). Not released yet.
 
+## Download and start
+
+1. Open the latest [Release](../../releases/latest) and download **CaptainStorage.exe**.
+2. Double-click it. There is nothing to install, and it does not ask for admin rights.
+3. The first time, Windows may show **"Windows protected your PC"**, because the program is new and not signed.
+   Click **More info**, then **Run anyway**.
+
+To remove it, delete `CaptainStorage.exe` and the folder `%LOCALAPPDATA%\CaptainStorage` (settings and logs).
+
 ## What it does
 
 | Tab | What you see |
@@ -72,6 +81,10 @@ dotnet publish src/CaptainStorage.App -c Release -o out
 Layout check: `CaptainStorage.exe --screenshots <folder>` scans C: (read only, at most 2 minutes), saves a
 screenshot of every page at three window sizes in dark and light, and closes. `tools/test-layout.bat` does this
 next to the `.exe`.
+
+Releases: when the `<Version>` in `src/CaptainStorage.App/CaptainStorage.App.csproj` changes on `main`, the
+Release workflow builds the program and publishes `CaptainStorage.exe`, a `.zip` and the `.sha256` checksum.
+Test versions with a `-` (for example `0.1.0-beta`) get no Release.
 
 ## Credits
 
