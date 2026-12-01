@@ -1,0 +1,522 @@
+<Window x:Class="CaptainStorage.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="clr-namespace:CaptainStorage.App.Controls"
+        Title="Captain Storage"
+        Width="1400" Height="860" MinWidth="720" MinHeight="640"
+        WindowStartupLocation="Manual"
+        Background="{DynamicResource BgBrush}"
+        Icon="pack://application:,,,/Assets/app.ico"
+        FontFamily="{StaticResource UiFont}" FontSize="14">
+
+    <Window.Resources>
+        <!-- A list row in Biggest Files: no selection color, the row card shows the state -->
+        <Style x:Key="PlainItem" TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <ContentPresenter/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- One file in Biggest Files: tick box, name and folder, size and verdict tag, open folder -->
+        <DataTemplate x:Key="FileRowTemplate">
+            <Border x:Name="Card" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                    CornerRadius="6" Padding="14,9" Margin="0,0,0,6">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="32"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <CheckBox Grid.Column="0" IsChecked="{Binding IsTicked}" IsEnabled="{Binding CanMove}" VerticalAlignment="Top" Margin="0,3,0,0"
+                              ToolTip="{Binding TickHelp}" AutomationProperties.Name="{Binding Name}"/>
+                    <StackPanel Grid.Column="1" Margin="0,0,12,0">
+                        <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Folder}" FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"
+                                   ToolTip="{Binding Details}" ToolTipService.InitialShowDelay="400"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" HorizontalAlignment="Right" Margin="0,0,10,0" MinWidth="118">
+                        <TextBlock Text="{Binding SizeText}" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                        <Border x:Name="Tag" Style="{StaticResource Tag}" HorizontalAlignment="Right" Margin="0,5,0,0"
+                                Background="{DynamicResource WarnTagBrush}" BorderBrush="{DynamicResource WarnBrush}" ToolTip="{Binding Reason}">
+                            <TextBlock x:Name="TagText" Text="{Binding TagText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource WarnBrush}"/>
+                        </Border>
+                    </StackPanel>
+                    <Button Grid.Column="3" Style="{StaticResource GhostButton}" Padding="9,5" VerticalAlignment="Top" Click="ShowFile_Click"
+                            ToolTip="Show this file in File Explorer." AutomationProperties.Name="Show in File Explorer">
+                        <TextBlock Text="&#x1F4C2;" FontFamily="Segoe UI Emoji" FontSize="14"/>
+                    </Button>
+                </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Kind}" Value="Safe">
+                    <Setter TargetName="Tag" Property="Background" Value="{DynamicResource OkTagBrush}"/>
+                    <Setter TargetName="Tag" Property="BorderBrush" Value="{DynamicResource OkBrush}"/>
+                    <Setter TargetName="TagText" Property="Foreground" Value="{DynamicResource OkBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="Keep">
+                    <Setter TargetName="Tag" Property="Background" Value="{DynamicResource BadTagBrush}"/>
+                    <Setter TargetName="Tag" Property="BorderBrush" Value="{DynamicResource BadBrush}"/>
+                    <Setter TargetName="TagText" Property="Foreground" Value="{DynamicResource BadBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsTicked}" Value="True">
+                    <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                    <Setter TargetName="Card" Property="Background" Value="{DynamicResource InputBrush}"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid x:Name="RootGrid" SizeChanged="Root_SizeChanged">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="250"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <!-- Used only when the window is taller than it is wide: the sidebar becomes a top bar -->
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Family top stripe: navy, sea blue, crimson, bone -->
+        <StackPanel Grid.Row="0" Grid.ColumnSpan="2">
+            <Rectangle Height="3" Fill="{DynamicResource Stripe1Brush}"/>
+            <Rectangle Height="3" Fill="{DynamicResource Stripe2Brush}"/>
+            <Rectangle Height="3" Fill="{DynamicResource Stripe3Brush}"/>
+            <Rectangle Height="3" Fill="{DynamicResource Stripe4Brush}"/>
+        </StackPanel>
+
+        <!-- ================= Sidebar ================= -->
+        <Border x:Name="SidebarBorder" Grid.Row="1" Grid.RowSpan="2" Grid.Column="0" Background="{DynamicResource SidebarBrush}"
+                BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
+            <Grid>
+                <!-- Tall window: name, Online and gear on the left; the tabs on the right -->
+                <Grid x:Name="SidebarWrap" Margin="20,12,20,12" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel x:Name="SidebarRight" Grid.Column="1" VerticalAlignment="Center"/>
+                </Grid>
+                <DockPanel x:Name="SidebarDock" Margin="20,22,20,20" LastChildFill="False">
+                    <!-- The program name only (the Captain lives in the corner) -->
+                    <StackPanel x:Name="LogoBlock" DockPanel.Dock="Top">
+                        <Viewbox Stretch="Uniform" StretchDirection="Both" HorizontalAlignment="Left" MaxHeight="92">
+                            <StackPanel>
+                                <TextBlock Text="Captain" FontFamily="{StaticResource TitleFont}" FontSize="30" TextWrapping="NoWrap"/>
+                                <TextBlock Text="Storage" FontFamily="{StaticResource TitleFont}" FontSize="30" TextWrapping="NoWrap"
+                                           Foreground="{DynamicResource AccentBrush}" Margin="0,-8,0,0"/>
+                            </StackPanel>
+                        </Viewbox>
+                        <TextBlock x:Name="Tagline" Text="Find the big stuff. You decide." FontSize="13" Foreground="{DynamicResource BlueBrush}"
+                                   TextWrapping="Wrap" Margin="0,6,0,0"/>
+                        <!-- Online/Offline switch and the Settings gear, side by side (same place in every Pixel Posse app) -->
+                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                            <Button x:Name="NetworkButton" VerticalAlignment="Center" Cursor="Hand" Click="Network_Click">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="Pill" CornerRadius="12" Padding="12,4" BorderThickness="1"
+                                                Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Width="9" Height="9" Fill="{TemplateBinding Foreground}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                <ContentPresenter VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Pill" Property="Opacity" Value="0.85"/>
+                                            </Trigger>
+                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                <Setter TargetName="Pill" Property="BorderThickness" Value="2"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                                <TextBlock x:Name="NetworkText" FontSize="13" Padding="0,0,2,0"
+                                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                            </Button>
+                            <Button x:Name="GearButton" Margin="8,0,0,0" VerticalAlignment="Center" Cursor="Hand" Click="Gear_Click"
+                                    ToolTip="Settings: theme, holiday costumes, report a bug, request a feature and the logs folder."
+                                    ToolTipService.InitialShowDelay="250" AutomationProperties.Name="Settings">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="Box" CornerRadius="12" Padding="7,5" BorderThickness="1"
+                                                Background="Transparent" BorderBrush="{DynamicResource LineBrush}">
+                                            <Path Width="16" Height="16" Stretch="Uniform" SnapsToDevicePixels="True" Fill="{DynamicResource AccentBrush}"
+                                                  Data="M4,0h1v1h-1z M5,0h1v1h-1z M6,0h1v1h-1z M1,1h1v1h-1z M2,1h1v1h-1z M4,1h1v1h-1z M5,1h1v1h-1z M6,1h1v1h-1z M8,1h1v1h-1z M9,1h1v1h-1z M1,2h1v1h-1z M2,2h1v1h-1z M3,2h1v1h-1z M4,2h1v1h-1z M5,2h1v1h-1z M6,2h1v1h-1z M7,2h1v1h-1z M8,2h1v1h-1z M9,2h1v1h-1z M2,3h1v1h-1z M3,3h1v1h-1z M4,3h1v1h-1z M6,3h1v1h-1z M7,3h1v1h-1z M8,3h1v1h-1z M0,4h1v1h-1z M1,4h1v1h-1z M2,4h1v1h-1z M3,4h1v1h-1z M7,4h1v1h-1z M8,4h1v1h-1z M9,4h1v1h-1z M10,4h1v1h-1z M0,5h1v1h-1z M1,5h1v1h-1z M2,5h1v1h-1z M8,5h1v1h-1z M9,5h1v1h-1z M10,5h1v1h-1z M0,6h1v1h-1z M1,6h1v1h-1z M2,6h1v1h-1z M3,6h1v1h-1z M7,6h1v1h-1z M8,6h1v1h-1z M9,6h1v1h-1z M10,6h1v1h-1z M2,7h1v1h-1z M3,7h1v1h-1z M4,7h1v1h-1z M6,7h1v1h-1z M7,7h1v1h-1z M8,7h1v1h-1z M1,8h1v1h-1z M2,8h1v1h-1z M3,8h1v1h-1z M4,8h1v1h-1z M5,8h1v1h-1z M6,8h1v1h-1z M7,8h1v1h-1z M8,8h1v1h-1z M9,8h1v1h-1z M1,9h1v1h-1z M2,9h1v1h-1z M4,9h1v1h-1z M5,9h1v1h-1z M6,9h1v1h-1z M8,9h1v1h-1z M9,9h1v1h-1z M4,10h1v1h-1z M5,10h1v1h-1z M6,10h1v1h-1z"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                        </StackPanel>
+                        <Popup x:Name="SettingsMenu" PlacementTarget="{Binding ElementName=GearButton}" Placement="Bottom"
+                               VerticalOffset="6" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" Closed="SettingsMenu_Closed">
+                            <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                                    CornerRadius="8" Padding="10" MinWidth="240" MaxWidth="330">
+                                <StackPanel>
+                                    <TextBlock Text="SETTINGS" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource BlueBrush}" Margin="4,0,0,8"/>
+                                    <Button x:Name="ThemeButton" Style="{StaticResource GhostButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                            Margin="0,0,0,4" Click="Theme_Click">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock x:Name="ThemeIcon" FontFamily="Segoe UI Emoji" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="ThemeText" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="CostumeButton" Style="{StaticResource GhostButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                            Margin="0,0,0,4" Click="Costume_Click">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#x1F383;" FontFamily="Segoe UI Emoji" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="CostumeText" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,4"
+                                            Click="ReportBug_Click" ToolTip="Tell us what went wrong. You see the whole text before you send it.">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#x1F41B;" FontFamily="Segoe UI Emoji" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="Report a Bug" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,4"
+                                            Click="RequestFeature_Click" ToolTip="Tell us what Captain Storage should do next. You see the whole text before you send it.">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#x1F4A1;" FontFamily="Segoe UI Emoji" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="Request a Feature" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                            Click="OpenLogs_Click"
+                                            ToolTip="Open the folder with the log files. A log lists what the program did and every error, for 7 days. It has no file names, user name or PC name, and it stays on this PC.">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#x1F4DC;" FontFamily="Segoe UI Emoji" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="Open Logs Folder" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                        </Popup>
+                    </StackPanel>
+
+                    <!-- Three tabs -->
+                    <StackPanel x:Name="TabList" DockPanel.Dock="Top" Margin="0,28,0,0">
+                        <RadioButton x:Name="DrivesTab" Style="{StaticResource TabButton}" GroupName="Tabs" IsChecked="True" Margin="0,0,0,6"
+                                     Checked="Tab_Checked" ToolTip="How full each drive is. Pick a drive to scan.">
+                            <TextBlock Text="&#x1F4BD;  Drive Space" TextWrapping="Wrap"
+                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                        </RadioButton>
+                        <RadioButton x:Name="FilesTab" Style="{StaticResource TabButton}" GroupName="Tabs" Margin="0,0,0,6"
+                                     Checked="Tab_Checked" ToolTip="The biggest files on the scanned drive. Tick files to move them to the Recycle Bin.">
+                            <TextBlock Text="&#x1F4E6;  Biggest Files" TextWrapping="Wrap"
+                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                        </RadioButton>
+                        <RadioButton x:Name="FoldersTab" Style="{StaticResource TabButton}" GroupName="Tabs"
+                                     Checked="Tab_Checked" ToolTip="Which folders use the most space. Click a folder to look inside.">
+                            <TextBlock Text="&#x1F5C2;  Biggest Folders" TextWrapping="Wrap"
+                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                        </RadioButton>
+                    </StackPanel>
+
+                    <StackPanel x:Name="SidebarFooter" DockPanel.Dock="Bottom">
+                        <TextBlock x:Name="FooterNote" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedBrush}"
+                                   Text="Captain Storage moves only the files you tick, and only to the Recycle Bin."/>
+                        <TextBlock x:Name="VersionText" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+            </Grid>
+        </Border>
+
+        <!-- ================= Main area ================= -->
+        <Grid x:Name="MainGrid" Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" SizeChanged="Main_SizeChanged">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <!-- The Captain's deck: his own column, so he and his bubble never cover a button -->
+                <ColumnDefinition x:Name="DeckColumn" Width="300"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Waves along the bottom of the Captain's deck -->
+            <Rectangle x:Name="Waves" Grid.Column="1" Height="96" VerticalAlignment="Bottom" IsHitTestVisible="False">
+                <Rectangle.Fill>
+                    <DrawingBrush TileMode="Tile" Viewport="0,0,60,24" ViewportUnits="Absolute" Viewbox="0,0,60,24" ViewboxUnits="Absolute">
+                        <DrawingBrush.Drawing>
+                            <GeometryDrawing Geometry="M0,16 Q15,4 30,16 T60,16">
+                                <GeometryDrawing.Pen>
+                                    <Pen Brush="{DynamicResource WaveBrush}" Thickness="3"/>
+                                </GeometryDrawing.Pen>
+                            </GeometryDrawing>
+                        </DrawingBrush.Drawing>
+                    </DrawingBrush>
+                </Rectangle.Fill>
+                <Rectangle.OpacityMask>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="Transparent" Offset="0"/>
+                        <GradientStop Color="Black" Offset="0.6"/>
+                    </LinearGradientBrush>
+                </Rectangle.OpacityMask>
+            </Rectangle>
+
+            <c:CaptainCorner x:Name="Captain" Grid.Row="0" Grid.Column="1" Margin="0,16,16,10" ClipToBounds="True"/>
+
+            <!-- ================= Drive Space ================= -->
+            <ScrollViewer x:Name="DrivesPanel" Grid.Row="0" VerticalScrollBarVisibility="Auto" Padding="32,24,16,12">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Drive Space" Style="{StaticResource PageTitle}"/>
+                        <ContentControl Style="{StaticResource InfoMark}" Margin="10,8,0,0"
+                                        ToolTip="Captain Storage reads how full each drive is. A scan reads the size of every file on the drive. It opens no files and changes nothing. Folders that Windows locks are skipped. USB sticks and network drives are not shown, because they have no Recycle Bin."/>
+                    </StackPanel>
+                    <TextBlock Text="Pick a drive to scan." Style="{StaticResource PageLine}"/>
+                    <ItemsControl x:Name="DriveList">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource Card}" Width="400" Margin="0,0,14,14">
+                                    <StackPanel>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#x1F4BD;" FontFamily="Segoe UI Emoji" FontSize="18" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                                <TextBlock Text="{Binding Title}" FontFamily="{StaticResource TitleFont}" FontSize="24" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                            <Border x:Name="FullTag" Grid.Column="1" Style="{StaticResource Tag}" Background="{DynamicResource BadTagBrush}"
+                                                    BorderBrush="{DynamicResource BadBrush}" Visibility="{Binding AlmostFull, Converter={StaticResource BoolToVis}}"
+                                                    ToolTip="Less than 10 percent of this drive is free. Windows and games slow down when a drive is this full.">
+                                                <TextBlock Text="ALMOST FULL" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource BadBrush}"/>
+                                            </Border>
+                                        </Grid>
+                                        <!-- Used and free space bar -->
+                                        <Border Height="14" CornerRadius="7" Background="{DynamicResource BarTrackBrush}" Margin="0,12,0,0"
+                                                ToolTip="{Binding BarHelp}" ClipToBounds="True">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="{Binding UsedWidth}"/>
+                                                    <ColumnDefinition Width="{Binding FreeWidth}"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border x:Name="UsedBar" CornerRadius="7" Background="{DynamicResource BarBrush}"/>
+                                            </Grid>
+                                        </Border>
+                                        <TextBlock Text="{Binding SpaceText}" FontSize="14" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                                        <WrapPanel Margin="0,12,0,0">
+                                            <Button Style="{StaticResource PrimaryButton}" Content="{Binding ScanText}" Click="ScanDrive_Click" Margin="0,0,10,0"
+                                                    ToolTip="Read the size of every file on this drive. Nothing is changed."/>
+                                            <TextBlock Text="{Binding LastScanText}" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding AlmostFull}" Value="True">
+                                        <Setter TargetName="UsedBar" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock x:Name="NoDrivesText" Visibility="Collapsed" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
+                               Text="Captain Storage found no internal drives."/>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ================= Biggest Files ================= -->
+            <Grid x:Name="FilesPanel" Grid.Row="0" Margin="32,24,16,0" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Biggest Files" Style="{StaticResource PageTitle}"/>
+                    <ContentControl Style="{StaticResource InfoMark}" Margin="10,8,0,0"
+                                    ToolTip="SAFE TO DELETE: a leftover that nobody needs again (temporary files, crash reports, downloaded installers). CHECK FIRST: your own file; only you know if you need it. KEEP: Windows, a program or a game needs it, so it cannot be ticked. Ticked files go to the Recycle Bin, where you can restore them. Hover a tag to see why."/>
+                </StackPanel>
+                <TextBlock x:Name="FilesLine" Grid.Row="1" Style="{StaticResource PageLine}" Text="Tick what you want gone."/>
+
+                <!-- Filters and a quick tick -->
+                <Grid x:Name="FilterBar" Grid.Row="2" Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <WrapPanel>
+                        <RadioButton x:Name="ShowAll" Style="{StaticResource Chip}" GroupName="Filter" IsChecked="True" Checked="Filter_Checked"
+                                     ToolTip="All of the biggest files.">
+                            <TextBlock x:Name="ShowAllText" Text="All" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                        </RadioButton>
+                        <RadioButton x:Name="ShowSafe" Style="{StaticResource Chip}" GroupName="Filter" Checked="Filter_Checked"
+                                     ToolTip="Leftovers that nobody needs again: temporary files, crash reports and downloaded installers.">
+                            <TextBlock x:Name="ShowSafeText" Text="Safe to Delete" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                        </RadioButton>
+                        <RadioButton x:Name="ShowCheck" Style="{StaticResource Chip}" GroupName="Filter" Checked="Filter_Checked"
+                                     ToolTip="Your own files. Only you know if you still need them.">
+                            <TextBlock x:Name="ShowCheckText" Text="Check First" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                        </RadioButton>
+                        <RadioButton x:Name="ShowKeep" Style="{StaticResource Chip}" GroupName="Filter" Checked="Filter_Checked"
+                                     ToolTip="Files that Windows, a program or a game needs. They cannot be ticked.">
+                            <TextBlock x:Name="ShowKeepText" Text="Keep" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                        </RadioButton>
+                    </WrapPanel>
+                    <Button x:Name="TickSafeButton" Grid.Column="1" Style="{StaticResource GhostButton}" Content="Tick All Safe Files" VerticalAlignment="Top"
+                            Click="TickSafe_Click" ToolTip="Ticks every file with the tag SAFE TO DELETE. Nothing moves until you click Move to Recycle Bin."/>
+                </Grid>
+
+                <ListBox x:Name="FileList" Grid.Row="3" Background="Transparent" BorderThickness="0" Padding="0,0,8,0"
+                         ItemContainerStyle="{StaticResource PlainItem}" ItemTemplate="{StaticResource FileRowTemplate}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"/>
+
+                <!-- Before the first scan -->
+                <Border x:Name="FilesEmpty" Grid.Row="2" Grid.RowSpan="2" Style="{StaticResource Card}" VerticalAlignment="Top" HorizontalAlignment="Left"
+                        MaxWidth="520" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="No scan yet." FontFamily="{StaticResource TitleFont}" FontSize="24" TextWrapping="Wrap"/>
+                        <TextBlock Text="Scan a drive first. Then the biggest files show here." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,12"/>
+                        <WrapPanel>
+                            <Button Style="{StaticResource PrimaryButton}" Content="Go to Drive Space" Click="GoToDrives_Click"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- ================= Biggest Folders ================= -->
+            <Grid x:Name="FoldersPanel" Grid.Row="0" Margin="32,24,16,0" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Biggest Folders" Style="{StaticResource PageTitle}"/>
+                    <ContentControl Style="{StaticResource InfoMark}" Margin="10,8,0,0"
+                                    ToolTip="Each folder with its size, biggest first. The bar shows its part of the folder you are in. Click a folder to look inside, or use the path above the list to go back. This page only reads: to free space, use Biggest Files, or uninstall a program in Windows Settings > Apps."/>
+                </StackPanel>
+                <TextBlock x:Name="FoldersLine" Grid.Row="1" Style="{StaticResource PageLine}" Text="Click a folder to look inside."/>
+                <!-- Path: each part is a button that goes back to that folder -->
+                <Grid x:Name="PathBar" Grid.Row="2" Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <WrapPanel x:Name="Crumbs" VerticalAlignment="Center"/>
+                    <Button x:Name="OpenFolderButton" Grid.Column="1" Style="{StaticResource GhostButton}" Content="Open in File Explorer" VerticalAlignment="Top"
+                            Click="OpenFolder_Click" ToolTip="Open this folder in File Explorer."/>
+                </Grid>
+                <ScrollViewer x:Name="FolderScroll" Grid.Row="3" VerticalScrollBarVisibility="Auto" Padding="0,0,8,12">
+                    <ItemsControl x:Name="FolderList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource RowButton}" Margin="0,0,0,6" Click="FolderRow_Click" IsEnabled="{Binding CanOpen}"
+                                        ToolTip="{Binding Help}" ToolTipService.ShowOnDisabled="True" ToolTipService.InitialShowDelay="500">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="30"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Icon}" FontFamily="Segoe UI Emoji" FontSize="16" VerticalAlignment="Top" Margin="0,1,0,0"/>
+                                        <StackPanel Grid.Column="1" Margin="0,0,14,0">
+                                            <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                            <Border Height="8" CornerRadius="4" Background="{DynamicResource BarTrackBrush}" Margin="0,6,0,0" ClipToBounds="True">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="{Binding UsedWidth}"/>
+                                                        <ColumnDefinition Width="{Binding RestWidth}"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border CornerRadius="4" Background="{DynamicResource BarBrush}"/>
+                                                </Grid>
+                                            </Border>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" MinWidth="110">
+                                            <TextBlock Text="{Binding SizeText}" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                                            <TextBlock x:Name="ShareText" Text="{Binding ShareText}" FontSize="13" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right"/>
+                                            <Border x:Name="LockedTag" Style="{StaticResource Tag}" HorizontalAlignment="Right" Margin="0,4,0,0" Visibility="Collapsed"
+                                                    Background="{DynamicResource WarnTagBrush}" BorderBrush="{DynamicResource WarnBrush}"
+                                                    ToolTip="Windows does not let normal programs look inside this folder. Its size is not counted.">
+                                                <TextBlock Text="LOCKED" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource WarnBrush}"/>
+                                            </Border>
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Locked}" Value="True">
+                                        <Setter TargetName="LockedTag" Property="Visibility" Value="Visible"/>
+                                        <Setter TargetName="ShareText" Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <Border x:Name="FoldersEmpty" Grid.Row="2" Grid.RowSpan="2" Style="{StaticResource Card}" VerticalAlignment="Top" HorizontalAlignment="Left"
+                        MaxWidth="520" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="No scan yet." FontFamily="{StaticResource TitleFont}" FontSize="24" TextWrapping="Wrap"/>
+                        <TextBlock Text="Scan a drive first. Then you can see where the space goes." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,12"/>
+                        <WrapPanel>
+                            <Button Style="{StaticResource PrimaryButton}" Content="Go to Drive Space" Click="GoToDrives_Click"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Footer: a short status on the left, the page's buttons on the right -->
+            <Border Grid.Row="1" Grid.ColumnSpan="2" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}"
+                    BorderThickness="0,1,0,0" Padding="32,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="StatusText" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource MutedBrush}"
+                               TextWrapping="Wrap" Margin="0,0,16,0"/>
+                    <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button x:Name="UpButton" Style="{StaticResource GhostButton}" Content="&#x2039;  Up One Folder" Click="Up_Click" Margin="10,0,0,0"
+                                Visibility="Collapsed" ToolTip="Go to the folder that holds this one."/>
+                        <Button x:Name="UntickButton" Style="{StaticResource GhostButton}" Content="Untick All" Click="Untick_Click" Margin="10,0,0,0"
+                                Visibility="Collapsed"/>
+                        <Button x:Name="MoveButton" Style="{StaticResource PrimaryButton}" Content="Move to Recycle Bin" Click="Move_Click" Margin="10,0,0,0"
+                                Visibility="Collapsed" ToolTip="Moves the ticked files to the Recycle Bin, after you confirm. You can restore them from there."/>
+                    </WrapPanel>
+                </Grid>
+            </Border>
+
+            <!-- Scan overlay -->
+            <Border x:Name="ScanOverlay" Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{DynamicResource OverlayBrush}" Visibility="Collapsed">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="520" Margin="24">
+                    <TextBlock x:Name="OverlayTitle" FontFamily="{StaticResource TitleFont}" FontSize="32" HorizontalAlignment="Center"
+                               TextAlignment="Center" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="OverlayCount" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,10,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Text="Reading only. Nothing is changed." FontSize="14" Foreground="{DynamicResource MutedBrush}"
+                               HorizontalAlignment="Center" Margin="0,6,0,16" TextWrapping="Wrap"/>
+                    <Button x:Name="StopButton" Style="{StaticResource GhostButton}" Content="Stop" HorizontalAlignment="Center" Click="Stop_Click"
+                            ToolTip="Stop the scan and show what was found so far."/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

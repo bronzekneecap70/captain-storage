@@ -1,0 +1,128 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.IO;
+using System.Runtime.CompilerServices;
+using System.Windows;
+using CaptainStorage.Core;
+using CaptainStorage.Core.Cleanup;
+using CaptainStorage.Core.Scanning;
+
+namespace CaptainStorage.App.Views;
+
+/// <summary>One internal drive on the Drive Space page.</summary>
+public sealed class DriveCard
+{
+    public DriveCard(DriveInfo drive, ScanResult? lastScan)
+    {
+        Root = drive.RootDirectory.FullName;
+        var label = SafeLabel(drive);
+        Title = label.Length > 0 ? $"{Root.TrimEnd('\\')}  {label}" : Root.TrimEnd('\\');
+        Total = drive.TotalSize;
+        Free = drive.AvailableFreeSpace;
+        LastScan = lastScan;
+    }
+
+    public string Root { get; }
+    public string Title { get; }
+    public long Total { get; }
+    public long Free { get; }
+    public long Used => Math.Max(0, Total - Free);
+    public ScanResult? LastScan { get; }
+
+    public bool AlmostFull => Total > 0 && Free < Total / 10;
+    public GridLength UsedWidth => new(Math.Max(0.0001, Sizes.Share(Used, Total)), GridUnitType.Star);
+    public GridLength FreeWidth => new(Math.Max(0.0001, 1 - Sizes.Share(Used, Total)), GridUnitType.Star);
+    public string SpaceText => $"{Sizes.Text(Free)} free of {Sizes.Text(Total)}";
+    public string BarHelp => $"Used: {Sizes.Text(Used)} ({Sizes.Share(Used, Total):P0}). Free: {Sizes.Text(Free)}.";
+    public string ScanText => LastScan is null ? "Scan This Drive" : "Scan Again";
+    public string LastScanText => LastScan is null ? "" :
+        $"Last scan {LastScan.When:HH:mm}: {LastScan.FileCount.ToString("N0", CultureInfo.CurrentCulture)} files";
+
+    private static string SafeLabel(DriveInfo drive)
+    {
+        try { return drive.VolumeLabel; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; }
+    }
+}
+
+/// <summary>One file on the Biggest Files page.</summary>
+public sealed class FileRow : INotifyPropertyChanged
+{
+    private bool _isTicked;
+
+    public FileRow(FoundFile file, FileVerdict verdict)
+    {
+        File = file;
+        Verdict = verdict;
+    }
+
+    public FoundFile File { get; }
+    public FileVerdict Verdict { get; }
+
+    public string Name => File.Name;
+    public string Folder => File.Folder;
+    public string SizeText => Sizes.Text(File.Size);
+    public string Kind => Verdict.Verdict.ToString();
+    public bool CanMove => Verdict.CanMove;
+    public string Reason => Verdict.Reason;
+
+    public string TagText => Verdict.Verdict switch
+    {
+        Core.Cleanup.Verdict.Safe => "SAFE TO DELETE",
+        Core.Cleanup.Verdict.Keep => "KEEP",
+        _ => "CHECK FIRST",
+    };
+
+    public string TickHelp => CanMove
+        ? "Tick to move this file to the Recycle Bin. Nothing moves until you click Move to Recycle Bin."
+        : "This file cannot be ticked. " + Reason;
+
+    public string Details => File.LastWrite == DateTime.MinValue
+        ? File.Path
+        : $"{File.Path}\nLast changed: {File.LastWrite:d}";
+
+    public bool IsTicked
+    {
+        get => _isTicked;
+        set
+        {
+            if (_isTicked == value || (value && !CanMove)) return;
+            _isTicked = value;
+            OnChanged();
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void OnChanged([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
+/// <summary>One line on the Biggest Folders page: a folder, the files right in the folder, or the small folders together.</summary>
+public sealed class FolderRow
+{
+    public FolderRow(FolderNode? node, string name, long size, long parentSize, string icon, string help, bool locked = false)
+    {
+        Node = node;
+        Name = name;
+        Size = size;
+        Share = Sizes.Share(size, parentSize);
+        Icon = icon;
+        Help = help;
+        Locked = locked;
+    }
+
+    public FolderNode? Node { get; }
+    public string Name { get; }
+    public long Size { get; }
+    public double Share { get; }
+    public string Icon { get; }
+    public string Help { get; }
+    public bool Locked { get; }
+
+    /// <summary>A real folder that the scan could read and that has something in it.</summary>
+    public bool CanOpen => Node is { Locked: false } n && (n.Children.Count > 0 || n.SmallFolders.Count > 0 || n.OwnFiles > 0);
+    public string SizeText => Locked ? "Unknown" : Sizes.Text(Size);
+    public string ShareText => Share < 0.01 && Size > 0 ? "under 1%" : Share.ToString("P0", CultureInfo.CurrentCulture);
+    public GridLength UsedWidth => new(Math.Max(0.0001, Share), GridUnitType.Star);
+    public GridLength RestWidth => new(Math.Max(0.0001, 1 - Share), GridUnitType.Star);
+}

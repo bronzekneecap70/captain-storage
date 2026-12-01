@@ -1,0 +1,74 @@
+<p align="center"><img src="assets/icon.png" width="128" height="128" alt="Captain Storage icon"></p>
+
+# Captain Storage
+
+**Find the big stuff. You decide.**
+
+Captain Storage is a small, free Windows program that shows what uses the space on your drives. It finds the
+biggest files and folders, says which ones look safe to remove, and moves only the files you tick to the
+Recycle Bin, where you can restore them. It is one portable `.exe`: no installer and no admin rights.
+
+Your guide is **Captain Gigabeard**, a pixel-art pirate, with his parrot **Parrot-byte** on his shoulder.
+
+> **Status:** test build (0.1.0-beta). Not released yet.
+
+## What it does
+
+| Tab | What you see |
+|---|---|
+| **Drive Space** | Every internal drive with a used/free bar. Click **Scan This Drive** to read the size of every file on it. |
+| **Biggest Files** | The 500 biggest files on the scanned drive, each with a tag: **SAFE TO DELETE**, **CHECK FIRST** or **KEEP**. Tick files and click **Move to Recycle Bin**. |
+| **Biggest Folders** | Every folder with its size, biggest first. Click a folder to look inside. |
+
+### The tags
+
+- **SAFE TO DELETE**: a leftover that nobody needs again: temporary files, crash reports (memory dumps), and
+  installers (`.msi`, `.msix`) in your Downloads folder.
+- **CHECK FIRST**: your own files (videos, archives, disk images, backups, everything else). Only you know if
+  you still need them.
+- **KEEP**: Windows, an installed program or a game needs it. These cannot be ticked. Examples: the Windows
+  folder, Program Files, ProgramData, program data in AppData, game libraries (Steam, Epic, Xbox and others),
+  the page file and the sleep file.
+
+Hover a tag to see the reason for that file.
+
+## Safety
+
+- **Read only until you choose.** A scan reads file sizes. It opens no file and changes nothing.
+- **Recycle Bin only.** Captain Storage never deletes a file for good. Before a move it checks the Recycle Bin
+  of the drive: if the drive has no bin, or the file is bigger than the bin, the file is not touched.
+- **You confirm every move.** A window lists every ticked file and the total size first. After the move, a
+  window says what was moved and what was not (and why).
+- **No admin rights.** Folders that Windows locks for normal users are skipped and marked **LOCKED**.
+- **Offline by default.** The program goes online for one thing only: to send a bug report or a feature
+  request that you wrote, read and sent. It sends no file names, no user name and no PC name.
+
+## Settings (the gear next to Online/Offline)
+
+- **Theme:** Same as Windows (start), Dark ("Midnight voyage") or Light ("Calm seas").
+- **Holiday Costumes:** near 8 holidays the Captain and Parrot-byte dress up. Uses only the PC clock.
+- **Report a Bug / Request a Feature:** you see the whole text before you click Send.
+- **Open Logs Folder:** one log file per day, kept 7 days, on this PC only, without file names or user names.
+
+## Build
+
+Windows, .NET 8 SDK and Python 3:
+
+```
+python assets/fetch_fonts.py
+dotnet run --project tests/CaptainStorage.Core.Tests
+dotnet publish src/CaptainStorage.App -c Release -o out
+```
+
+`out/CaptainStorage.exe` is the whole program. The mascot pictures, the icon and the sprite code come from
+`assets/make_art.py` (Python + Pillow).
+
+Layout check: `CaptainStorage.exe --screenshots <folder>` scans C: (read only, at most 2 minutes), saves a
+screenshot of every page at three window sizes in dark and light, and closes. `tools/test-layout.bat` does this
+next to the `.exe`.
+
+## Credits
+
+- Fonts (SIL Open Font License 1.1): Pirata One, Alegreya Sans, Pixelify Sans. The license texts are inside
+  the program.
+- Part of the Pixel Posse family of small PC helpers.

@@ -1,0 +1,47 @@
+<Window x:Class="CaptainStorage.App.ReportDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Captain Storage"
+        Width="600" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource BgBrush}"
+        FontFamily="{StaticResource UiFont}" FontSize="14">
+    <!-- Report a Bug / Request a Feature. The user sees the whole text that is sent, and must click Send. -->
+    <ScrollViewer x:Name="Body" VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+            <StackPanel>
+                <Rectangle Height="3" Fill="{DynamicResource Stripe1Brush}"/>
+                <Rectangle Height="3" Fill="{DynamicResource Stripe2Brush}"/>
+                <Rectangle Height="3" Fill="{DynamicResource Stripe3Brush}"/>
+                <Rectangle Height="3" Fill="{DynamicResource Stripe4Brush}"/>
+            </StackPanel>
+            <StackPanel Margin="24,18,24,0">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="TitleText" FontFamily="{StaticResource TitleFont}" FontSize="28" TextWrapping="Wrap"/>
+                    <ContentControl Style="{StaticResource InfoMark}" Margin="10,6,0,0"
+                                    ToolTip="The text goes to a private inbox through the Pixel Posse relay. Only the text in the box below is sent: no file names, no user name, no PC name. The relay does not keep your internet address."/>
+                </StackPanel>
+                <TextBlock x:Name="LineText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,12"/>
+                <TextBox x:Name="UserText" Style="{StaticResource TextArea}" Height="120" TextChanged="Input_Changed"
+                         AutomationProperties.Name="Your words"/>
+                <WrapPanel x:Name="LogRow" Margin="0,12,0,0">
+                    <CheckBox x:Name="AttachLog" Content="Attach the end of today's log" Checked="Input_Changed" Unchecked="Input_Changed"
+                              VerticalAlignment="Center"/>
+                    <ContentControl Style="{StaticResource InfoMark}"
+                                    ToolTip="The log lists what the program did and every error today. It has no file names, user name or PC name. You can read every line below before you send."/>
+                </WrapPanel>
+                <TextBlock Text="WHAT WILL BE SENT" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource BlueBrush}" Margin="0,16,0,6"/>
+                <TextBox x:Name="Preview" Style="{StaticResource TextArea}" Height="150" IsReadOnly="True" FontSize="13"
+                         AutomationProperties.Name="What will be sent"/>
+                <TextBlock x:Name="ProblemText" Foreground="{DynamicResource BadBrush}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
+            </StackPanel>
+            <WrapPanel HorizontalAlignment="Right" Margin="24,18,14,20">
+                <Button Style="{StaticResource GhostButton}" Content="Cancel" Margin="0,0,10,0" IsCancel="True" Click="Cancel_Click"/>
+                <Button x:Name="CopyButton" Style="{StaticResource GhostButton}" Content="Copy Text" Margin="0,0,10,0" Click="Copy_Click"
+                        ToolTip="Copy the text, to send it another way."/>
+                <Button x:Name="SendButton" Style="{StaticResource PrimaryButton}" Content="Send" Margin="0,0,10,0" Click="Send_Click"
+                        ToolTipService.ShowOnDisabled="True"/>
+            </WrapPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

@@ -1,0 +1,7 @@
+bin/
+obj/
+out/
+shots/
+*.user
+.vs/
+assets/fonts/

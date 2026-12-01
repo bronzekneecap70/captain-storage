@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>CaptainStorage.App</RootNamespace>
+    <AssemblyName>CaptainStorage</AssemblyName>
+    <ApplicationIcon>..\..\assets\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+
+    <Product>Captain Storage</Product>
+    <Company>Captain Storage</Company>
+    <Description>Finds the biggest files and folders. Moves only the files you tick to the Recycle Bin.</Description>
+    <!-- "-beta" marks a test build. -->
+    <Version>0.1.0-beta</Version>
+
+    <!-- Reproducible build without local paths or debug files in the .exe. -->
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildProjectDirectory)=/src/app</PathMap>
+    <DebugType>none</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+
+    <!-- One portable .exe. -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CaptainStorage.Core\CaptainStorage.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="..\..\assets\app.ico" Link="Assets\app.ico" />
+    <!-- Fonts, downloaded at build time by assets/fetch_fonts.py (SIL Open Font License 1.1). -->
+    <Resource Include="..\..\assets\fonts\PirataOne-Regular.ttf" Link="Assets\Fonts\PirataOne-Regular.ttf" />
+    <Resource Include="..\..\assets\fonts\AlegreyaSans-Medium.ttf" Link="Assets\Fonts\AlegreyaSans-Medium.ttf" />
+    <Resource Include="..\..\assets\fonts\PixelifySans.ttf" Link="Assets\Fonts\PixelifySans.ttf" />
+    <EmbeddedResource Include="..\..\assets\fonts\*-OFL.txt" Link="Assets\Fonts\%(Filename)%(Extension)" LogicalName="licenses/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

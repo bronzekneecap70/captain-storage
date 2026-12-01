@@ -1,0 +1,588 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using CaptainStorage.App.Services;
+using CaptainStorage.App.Views;
+using CaptainStorage.Core;
+using CaptainStorage.Core.Cleanup;
+using CaptainStorage.Core.Scanning;
+
+namespace CaptainStorage.App;
+
+public partial class MainWindow : Window
+{
+    private enum Tab { Drives, Files, Folders }
+
+    private readonly FileRules _rules = new(PcFolders.Read());
+    private readonly Dictionary<string, ScanResult> _scans = new(StringComparer.OrdinalIgnoreCase);
+    private readonly DispatcherTimer _idle = new() { Interval = TimeSpan.FromSeconds(20) };
+    private readonly Random _random = new();
+    private ScanResult? _scan;
+    private CancellationTokenSource? _scanCancel;
+    private List<FileRow> _rows = new();
+    private FolderNode? _folder;
+    private Tab _tab = Tab.Drives;
+    private DateTime _lastSaid = DateTime.Now;
+    private bool _scanning;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        WindowLook.PlaceOnPrimary(this);
+        WindowLook.Follow(this);
+
+        VersionText.Text = $"Version {AppData.Version}";
+        Network.Changed += RefreshNetworkButton;
+        RefreshNetworkButton();
+        Theme.Changed += RefreshThemeButton;
+        RefreshThemeButton();
+        HolidayCostume.Changed += RefreshCostumeButton;
+        RefreshCostumeButton();
+        LoadDrives();
+        ShowTab(Tab.Drives);
+
+        _idle.Tick += (_, _) => SayIdle();
+        Loaded += async (_, _) =>
+        {
+            if (ScreenshotFolder is { } folder)
+            {
+                await TakeScreenshotsAsync(folder);
+                return;
+            }
+            Say(HolidayCostume.Current != Holiday.None
+                ? CaptainQuotes.Holiday(HolidayCostume.Current)
+                : CaptainQuotes.DrivesPage(DriveList.Items.Count > 0));
+            _idle.Start();
+        };
+        Closing += (_, _) => _scanCancel?.Cancel();
+    }
+
+    // ---------- The Captain ----------
+
+    private void Say(string text, bool parrotMayTalk = true)
+    {
+        _lastSaid = DateTime.Now;
+        Captain.Say(text, parrotMayTalk);
+    }
+
+    /// <summary>An idle saying about once a minute, when nothing else happened.</summary>
+    private void SayIdle()
+    {
+        if (_scanning || DateTime.Now - _lastSaid < TimeSpan.FromSeconds(45 + _random.Next(30))) return;
+        var extras = CaptainQuotes.HolidayExtras(HolidayCostume.Current);
+        Say(extras.Count > 0 && _random.Next(2) == 0
+            ? extras[_random.Next(extras.Count)]
+            : CaptainQuotes.Idle[_random.Next(CaptainQuotes.Idle.Length)]);
+    }
+
+    // ---------- Tabs ----------
+
+    private void Tab_Checked(object sender, RoutedEventArgs e)
+    {
+        if (!IsInitialized) return;
+        var tab = sender == FilesTab ? Tab.Files : sender == FoldersTab ? Tab.Folders : Tab.Drives;
+        if (tab == _tab) return;
+        ShowTab(tab);
+        Say(tab switch
+        {
+            Tab.Files => _scan is null ? CaptainQuotes.FilesEmpty : CaptainQuotes.FilesPage,
+            Tab.Folders => _scan is null ? CaptainQuotes.FoldersEmpty : CaptainQuotes.FoldersPage,
+            _ => CaptainQuotes.DrivesPage(DriveList.Items.Count > 0),
+        });
+    }
+
+    private void ShowTab(Tab tab)
+    {
+        if (tab != _tab || !IsLoaded) Log.Info("page", tab.ToString());
+        _tab = tab;
+        var radio = tab switch { Tab.Files => FilesTab, Tab.Folders => FoldersTab, _ => DrivesTab };
+        if (radio.IsChecked != true) radio.IsChecked = true;
+
+        DrivesPanel.Visibility = Vis(tab == Tab.Drives);
+        FilesPanel.Visibility = Vis(tab == Tab.Files);
+        FoldersPanel.Visibility = Vis(tab == Tab.Folders);
+
+        var scanned = _scan is not null;
+        FilesEmpty.Visibility = Vis(!scanned);
+        FileList.Visibility = FilterBar.Visibility = Vis(scanned);
+        FoldersEmpty.Visibility = Vis(!scanned);
+        FolderScroll.Visibility = PathBar.Visibility = Vis(scanned);
+        RefreshFooter();
+    }
+
+    private static Visibility Vis(bool show) => show ? Visibility.Visible : Visibility.Collapsed;
+
+    private void GoToDrives_Click(object sender, RoutedEventArgs e) => ShowTab(Tab.Drives);
+
+    private void RefreshFooter()
+    {
+        UpButton.Visibility = Vis(_tab == Tab.Folders && _scan is not null && _folder is not null && _folder != _scan.Tree);
+        var onFiles = _tab == Tab.Files && _scan is not null;
+        UntickButton.Visibility = MoveButton.Visibility = Vis(onFiles);
+
+        var ticked = _rows.Where(r => r.IsTicked).ToList();
+        UntickButton.IsEnabled = MoveButton.IsEnabled = ticked.Count > 0;
+        StatusText.Text = _tab switch
+        {
+            Tab.Files when _scan is not null => ticked.Count == 0
+                ? "Tick the files you want to move to the Recycle Bin."
+                : $"{ticked.Count} file{(ticked.Count == 1 ? "" : "s")} ticked · {Sizes.Text(ticked.Sum(r => r.File.Size))}",
+            Tab.Folders when _folder is not null => $"{_folder.Path} · {Sizes.Text(_folder.Size)}",
+            _ => "Reading only. Nothing changes until you choose.",
+        };
+    }
+
+    // ---------- Drive Space ----------
+
+    private void LoadDrives()
+    {
+        var cards = new List<DriveCard>();
+        foreach (var drive in DriveInfo.GetDrives())
+        {
+            try
+            {
+                if (drive.DriveType != DriveType.Fixed || !drive.IsReady) continue;
+                _scans.TryGetValue(drive.RootDirectory.FullName, out var last);
+                cards.Add(new DriveCard(drive, last));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Warn("drives", $"A drive could not be read: {ex.GetType().Name}");
+            }
+        }
+        DriveList.ItemsSource = cards;
+        NoDrivesText.Visibility = Vis(cards.Count == 0);
+    }
+
+    private async void ScanDrive_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is DriveCard card) await ScanAsync(card.Root);
+    }
+
+    /// <summary>Scans a drive (read only) and shows the result on the Biggest Files page.</summary>
+    private async Task ScanAsync(string root, TimeSpan? limit = null)
+    {
+        if (_scanning) return;
+        _scanning = true;
+        _scanCancel = limit is { } l ? new CancellationTokenSource(l) : new CancellationTokenSource();
+        OverlayTitle.Text = $"Searching {root} for treasure...";
+        OverlayCount.Text = "Starting...";
+        ScanOverlay.Visibility = Visibility.Visible;
+        StopButton.IsEnabled = true;
+        Say(CaptainQuotes.ScanStart(root), parrotMayTalk: false);
+        Log.Info("scan", $"Start {root}");
+
+        var progress = new Progress<ScanProgress>(p =>
+            OverlayCount.Text = $"{p.Files.ToString("N0", CultureInfo.CurrentCulture)} files · {Sizes.Text(p.Bytes)} so far");
+        try
+        {
+            var token = _scanCancel.Token;
+            var result = await Task.Run(() => new DriveScanner().Scan(root, progress, token));
+            _scans[root] = result;
+            Log.Info("scan", $"Done {root}: {result.FileCount} files, {Sizes.Text(result.TotalBytes)}, {result.LockedFolders} locked folders, " +
+                             $"{result.CloudOnlyFiles} cloud-only files, {result.Took.TotalSeconds:0.0} s{(result.Stopped ? ", stopped" : "")}");
+            ShowResult(result);
+            var safe = _rows.Where(r => r.Verdict.Verdict == Verdict.Safe).ToList();
+            Say(result.Stopped ? CaptainQuotes.ScanStopped : CaptainQuotes.ScanDone(result.TotalBytes, safe.Count, safe.Sum(r => r.File.Size)));
+            LoadDrives();
+            ShowTab(Tab.Files);
+        }
+        finally
+        {
+            ScanOverlay.Visibility = Visibility.Collapsed;
+            _scanCancel.Dispose();
+            _scanCancel = null;
+            _scanning = false;
+        }
+    }
+
+    private void Stop_Click(object sender, RoutedEventArgs e)
+    {
+        StopButton.IsEnabled = false;
+        _scanCancel?.Cancel();
+    }
+
+    // ---------- Biggest Files ----------
+
+    private void ShowResult(ScanResult result)
+    {
+        _scan = result;
+        _rows = result.BiggestFiles.Select(f => new FileRow(f, _rules.Judge(f))).ToList();
+        foreach (var row in _rows) row.PropertyChanged += (_, _) => RefreshFooter();
+        _folder = result.Tree;
+        RefreshFiles();
+        RefreshFolders();
+    }
+
+    private Verdict? Filter =>
+        ShowSafe.IsChecked == true ? Verdict.Safe
+        : ShowCheck.IsChecked == true ? Verdict.CheckFirst
+        : ShowKeep.IsChecked == true ? Verdict.Keep
+        : null;
+
+    private void Filter_Checked(object sender, RoutedEventArgs e)
+    {
+        if (IsInitialized) RefreshFiles();
+    }
+
+    private void RefreshFiles()
+    {
+        if (_scan is null) return;
+        int Count(Verdict v) => _rows.Count(r => r.Verdict.Verdict == v);
+        ShowAllText.Text = $"All ({_rows.Count})";
+        ShowSafeText.Text = $"Safe to Delete ({Count(Verdict.Safe)})";
+        ShowCheckText.Text = $"Check First ({Count(Verdict.CheckFirst)})";
+        ShowKeepText.Text = $"Keep ({Count(Verdict.Keep)})";
+        TickSafeButton.IsEnabled = Count(Verdict.Safe) > 0;
+
+        var filter = Filter;
+        FileList.ItemsSource = filter is null ? _rows : _rows.Where(r => r.Verdict.Verdict == filter).ToList();
+        var drive = _scan.Root.TrimEnd('\\');
+        FilesLine.Text = _scan.Stopped
+            ? $"The {_rows.Count} biggest files found on {drive} before the scan stopped."
+            : $"The {_rows.Count} biggest files on {drive}. Tick what you want gone.";
+        RefreshFooter();
+    }
+
+    private void TickSafe_Click(object sender, RoutedEventArgs e)
+    {
+        var safe = _rows.Where(r => r.Verdict.Verdict == Verdict.Safe).ToList();
+        foreach (var row in safe) row.IsTicked = true;
+        if (safe.Count > 0) Say($"Ticked {safe.Count} safe file{(safe.Count == 1 ? "" : "s")}: {Sizes.Spoken(safe.Sum(r => r.File.Size))}. Click Move to Recycle Bin when ye be ready.");
+    }
+
+    private void Untick_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var row in _rows) row.IsTicked = false;
+    }
+
+    private void ShowFile_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is FileRow row) ShowInExplorer(row.File.Path, select: true);
+    }
+
+    private void Move_Click(object sender, RoutedEventArgs e)
+    {
+        var ticked = _rows.Where(r => r.IsTicked).ToList();
+        if (ticked.Count == 0 || _scan is null)
+        {
+            Say(CaptainQuotes.NothingTicked);
+            return;
+        }
+        var total = ticked.Sum(r => r.File.Size);
+        var confirmed = CaptainDialog.Confirm(this,
+            $"Move {ticked.Count} file{(ticked.Count == 1 ? "" : "s")} to the Recycle Bin?",
+            $"Together: {Sizes.Text(total)}. You can get them back from the Recycle Bin until you empty it.",
+            ticked.Select(r => (r.Name, r.SizeText)).ToList(),
+            "Move to Recycle Bin");
+        if (!confirmed)
+        {
+            Say(CaptainQuotes.NothingMoved, parrotMayTalk: false);
+            return;
+        }
+
+        var owner = new WindowInteropHelper(this).Handle;
+        var results = new List<(FileRow Row, MoveResult Result)>();
+        Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+        try
+        {
+            foreach (var row in ticked) results.Add((row, RecycleBin.Move(owner, row.File.Path, row.File.Size)));
+        }
+        finally { Mouse.OverrideCursor = null; }
+
+        var moved = results.Where(r => r.Result.Problem == MoveProblem.None).Select(r => r.Row).ToList();
+        var notMoved = results.Where(r => r.Result.Problem != MoveProblem.None).ToList();
+        var gone = results.Where(r => r.Result.Problem == MoveProblem.Gone).Select(r => r.Row).ToList();
+        var freed = moved.Sum(r => r.File.Size);
+        Log.Info("move", $"Moved {moved.Count} of {ticked.Count} files to the Recycle Bin, {Sizes.Text(freed)}; " +
+                         string.Join(", ", notMoved.GroupBy(n => n.Result.Problem).Select(g => $"{g.Key}: {g.Count()}")));
+
+        _scan.Forget(moved.Concat(gone).Select(r => r.File));
+        foreach (var row in notMoved) row.Row.IsTicked = false;
+        ShowResult(_scan);
+        LoadDrives();
+
+        var message = moved.Count == 0
+            ? "Nothing was moved. Your files are where they were."
+            : $"{moved.Count} file{(moved.Count == 1 ? " is" : "s are")} in the Recycle Bin now. You freed {Sizes.Text(freed)}.\n\n" +
+              "To get a file back: open the Recycle Bin on your desktop, right-click the file, and click Restore.";
+        var problems = notMoved.Where(n => n.Result.Problem != MoveProblem.Gone)
+            .Select(n => (n.Row.Name, RecycleBin.Explain(n.Result.Problem))).ToList();
+        if (problems.Count > 0) message += $"\n\nNot moved ({problems.Count}):";
+        CaptainDialog.Show(this, moved.Count == 0 ? "Nothing moved." : "Done.", message, problems.Count > 0 ? problems : null);
+        Say(moved.Count > 0 ? CaptainQuotes.Moved(moved.Count, freed) : CaptainQuotes.NothingMoved);
+    }
+
+    // ---------- Biggest Folders ----------
+
+    private void RefreshFolders()
+    {
+        if (_scan is null) return;
+        var folder = _folder ?? _scan.Tree;
+        var rows = new List<FolderRow>();
+        foreach (var child in folder.Children)
+        {
+            rows.Add(new FolderRow(child, child.Name, child.Size, folder.Size, "\U0001F4C1",
+                child.Locked ? "Windows does not let normal programs look inside this folder." : "Click to look inside.",
+                locked: child.Locked && child.Size == 0));
+        }
+        if (folder.SmallFolders.Count > 0)
+            rows.Add(new FolderRow(null, $"{folder.SmallFolders.Count} smaller folders", folder.SmallFolders.Size, folder.Size, "\U0001F5C3",
+                "Folders under 1 MB each, added up."));
+        if (folder.OwnFiles > 0)
+            rows.Add(new FolderRow(null, "Files right in this folder", folder.OwnFiles, folder.Size, "\U0001F4C4",
+                "The files that are directly in this folder, not in a subfolder. See them on the Biggest Files page."));
+        rows.Sort((a, b) => b.Size.CompareTo(a.Size));
+        FolderList.ItemsSource = rows;
+        FolderScroll.ScrollToTop();
+
+        Crumbs.Children.Clear();
+        var chain = new List<FolderNode>();
+        for (var node = folder; node is not null; node = ParentOf(node)) chain.Insert(0, node);
+        for (var i = 0; i < chain.Count; i++)
+        {
+            var node = chain[i];
+            if (i > 0) Crumbs.Children.Add(new TextBlock { Text = "›", Margin = new Thickness(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center,
+                                                           Foreground = (System.Windows.Media.Brush)FindResource("MutedBrush") });
+            var crumb = new Button
+            {
+                Content = i == 0 ? node.Path.TrimEnd('\\') : node.Name,
+                Style = (Style)FindResource("GhostButton"),
+                Padding = new Thickness(10, 4, 10, 4),
+                Margin = new Thickness(0, 0, 0, 4),
+                IsEnabled = node != folder,
+                ToolTip = node.Path,
+            };
+            crumb.Click += (_, _) => OpenFolderNode(node);
+            Crumbs.Children.Add(crumb);
+        }
+        FoldersLine.Text = folder.Locked && folder.Size == 0
+            ? "Windows did not let the scan look inside this folder."
+            : $"{Sizes.Text(folder.Size)} in {folder.FileCount.ToString("N0", CultureInfo.CurrentCulture)} files. Click a folder to look inside.";
+        RefreshFooter();
+    }
+
+    private FolderNode? ParentOf(FolderNode node)
+    {
+        if (_scan is null || node == _scan.Tree) return null;
+        return _scan.Find(PathText.FolderOf(node.Path)) ?? _scan.Tree;
+    }
+
+    private void OpenFolderNode(FolderNode node)
+    {
+        _folder = node;
+        RefreshFolders();
+    }
+
+    private void FolderRow_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is FolderRow { Node: { } node, CanOpen: true }) OpenFolderNode(node);
+    }
+
+    private void Up_Click(object sender, RoutedEventArgs e)
+    {
+        if (_folder is not null && ParentOf(_folder) is { } parent) OpenFolderNode(parent);
+    }
+
+    private void OpenFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (_folder is not null) ShowInExplorer(_folder.Path, select: false);
+    }
+
+    private void ShowInExplorer(string path, bool select)
+    {
+        try
+        {
+            var args = select ? $"/select,\"{path}\"" : $"\"{path}\"";
+            Process.Start(new ProcessStartInfo("explorer.exe", args) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
+        {
+            Log.Warn("explorer", ex.GetType().Name);
+            CaptainDialog.Show(this, "File Explorer did not open.", "Windows could not open File Explorer. Try again in a moment.");
+        }
+    }
+
+    // ---------- Online / Offline ----------
+
+    private void Network_Click(object sender, RoutedEventArgs e)
+    {
+        Network.SetEnabled(!Network.Enabled);
+        Log.Info("network", Network.Enabled ? "Set Online" : "Set Offline");
+        Say(Network.Enabled
+            ? "Online. I only go online when ye send a bug report or a feature request."
+            : "Offline. I make no connections at all. Yer files never leave this PC anyway.");
+    }
+
+    private void RefreshNetworkButton()
+    {
+        var (text, fg, bg, tip) = !Network.Enabled
+            ? ("Offline", "BadBrush", "BadTagBrush", "Captain Storage makes no connections. It only goes online to send a report that you write. Click to go Online.")
+            : !Network.Connected
+                ? ("No connection", "BadBrush", "BadTagBrush", "Windows has no internet connection. Reports cannot be sent now. Click to go Offline.")
+                : ("Online", "OkBrush", "OkTagBrush", "You can send bug reports and feature requests. Nothing else goes online. Click to go Offline.");
+        NetworkText.Text = text;
+        NetworkButton.SetResourceReference(ForegroundProperty, fg);
+        NetworkButton.SetResourceReference(BorderBrushProperty, fg);
+        NetworkButton.SetResourceReference(BackgroundProperty, bg);
+        NetworkButton.ToolTip = tip;
+    }
+
+    // ---------- Settings menu ----------
+
+    private DateTime _menuClosedAt = DateTime.MinValue;
+
+    private void Gear_Click(object sender, RoutedEventArgs e)
+    {
+        // A click on the gear while the menu is open first closes the menu (click outside it). Do not open it again then.
+        if ((DateTime.UtcNow - _menuClosedAt).TotalMilliseconds < 300) return;
+        SettingsMenu.IsOpen = !SettingsMenu.IsOpen;
+    }
+
+    private void SettingsMenu_Closed(object? sender, EventArgs e) => _menuClosedAt = DateTime.UtcNow;
+
+    private void Theme_Click(object sender, RoutedEventArgs e)
+    {
+        Theme.Next();
+        Log.Info("settings", $"Theme {Theme.Choice}");
+        Say(Theme.Choice switch
+        {
+            ThemeChoice.Light => "Calm seas! The light theme.",
+            ThemeChoice.Dark => "Midnight voyage. The dark theme, matey.",
+            _ => "I follow the Windows setting for light or dark apps. I only read it.",
+        });
+    }
+
+    private void RefreshThemeButton()
+    {
+        ThemeIcon.Text = Theme.IsLight ? "☀" : "\U0001F319";
+        ThemeText.Text = "Theme: " + Theme.ChoiceText;
+        ThemeButton.ToolTip = "Click to change the colors: Same as Windows, Dark or Light. " +
+                              "\"Same as Windows\" follows the Windows setting for light or dark apps. Captain Storage only reads it.";
+    }
+
+    private void Costume_Click(object sender, RoutedEventArgs e)
+    {
+        HolidayCostume.Toggle();
+        Log.Info("settings", $"Holiday costumes {(HolidayCostume.Enabled ? "on" : "off")}");
+        Say(HolidayCostume.Enabled
+            ? "Holiday costumes on! Near a holiday, me parrot and I dress up."
+            : "Holiday costumes off. Me normal coat all year.");
+    }
+
+    private void RefreshCostumeButton()
+    {
+        CostumeText.Text = "Holiday Costumes: " + (HolidayCostume.Enabled ? "On" : "Off");
+        CostumeButton.ToolTip = "Near a holiday (7 days before to 1 day after), the Captain and Parrot-byte wear costumes: Halloween, Christmas, " +
+                                "New Year, Valentine's Day, St. Patrick's Day, Easter, 4th of July and Thanksgiving. " +
+                                "Only your PC clock is used. Click to turn costumes on or off." +
+                                (HolidayCostume.Current != Holiday.None ? $"\nNow: {HolidayCostume.Name(HolidayCostume.Current)}." : "");
+    }
+
+    private void ReportBug_Click(object sender, RoutedEventArgs e)
+    {
+        SettingsMenu.IsOpen = false;
+        ReportDialog.Open(this, ReportKind.Bug, _tab.ToString());
+    }
+
+    private void RequestFeature_Click(object sender, RoutedEventArgs e)
+    {
+        SettingsMenu.IsOpen = false;
+        ReportDialog.Open(this, ReportKind.Feature, _tab.ToString());
+    }
+
+    private void OpenLogs_Click(object sender, RoutedEventArgs e)
+    {
+        SettingsMenu.IsOpen = false;
+        try
+        {
+            Directory.CreateDirectory(Log.Folder);
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Log.Folder}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            CaptainDialog.Show(this, "The folder did not open.", $"The logs are here:\n{Log.Folder}");
+        }
+    }
+
+    // ---------- Window size: tall layout and the Captain's size ----------
+
+    private bool? _tall;
+    private readonly Dictionary<FrameworkElement, Thickness> _sidebarMargins = new();
+
+    /// <summary>On a narrow window the Captain steps out, so the content and buttons keep their space.</summary>
+    private void Main_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var room = e.NewSize.Width >= 900;
+        DeckColumn.Width = new GridLength(room ? 300 : 0);
+        Captain.Visibility = Waves.Visibility = Vis(room);
+    }
+
+    private void Root_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        Captain.FitTo(e.NewSize.Height);
+        var tall = e.NewSize.Height > e.NewSize.Width;
+        if (tall == _tall) return;
+        _tall = tall;
+        UseTallLayout(tall);
+    }
+
+    /// <summary>Tall window (vertical monitor): the sidebar becomes a top bar. Wide window: the normal sidebar.</summary>
+    private void UseTallLayout(bool tall)
+    {
+        FrameworkElement[] parts = { LogoBlock, TabList, SidebarFooter };
+        if (_sidebarMargins.Count == 0)
+            foreach (var p in parts) _sidebarMargins[p] = p.Margin;
+
+        SidebarDock.Children.Clear();
+        SidebarWrap.Children.Clear();
+        SidebarRight.Children.Clear();
+        SidebarWrap.Children.Add(SidebarRight);
+        if (tall)
+        {
+            Place(LogoBlock, SidebarWrap, new Thickness(0, 0, 28, 0));
+            Place(TabList, SidebarRight, new Thickness(0, 0, 0, 4));
+            Place(SidebarFooter, SidebarRight, new Thickness(2, 0, 0, 0));
+        }
+        else
+        {
+            foreach (var p in parts)
+            {
+                p.Margin = _sidebarMargins[p];
+                p.VerticalAlignment = VerticalAlignment.Stretch;
+                p.HorizontalAlignment = HorizontalAlignment.Stretch;
+                SidebarDock.Children.Add(p);
+            }
+        }
+        FooterNote.Visibility = Vis(!tall);
+        SidebarWrap.Visibility = Vis(tall);
+        SidebarDock.Visibility = Vis(!tall);
+        TabList.Orientation = tall ? Orientation.Horizontal : Orientation.Vertical;
+        foreach (var tab in new[] { DrivesTab, FilesTab, FoldersTab })
+            tab.Margin = tall ? new Thickness(0, 0, 8, 6) : new Thickness(0, 0, 0, 6);
+        LogoBlock.Width = tall ? 210 : double.NaN;
+
+        Grid.SetRow(SidebarBorder, 1);
+        Grid.SetRowSpan(SidebarBorder, tall ? 1 : 2);
+        Grid.SetColumnSpan(SidebarBorder, tall ? 2 : 1);
+        SidebarBorder.BorderThickness = tall ? new Thickness(0, 0, 0, 1) : new Thickness(0, 0, 1, 0);
+
+        Grid.SetRow(MainGrid, tall ? 2 : 1);
+        Grid.SetRowSpan(MainGrid, tall ? 1 : 2);
+        Grid.SetColumn(MainGrid, tall ? 0 : 1);
+        Grid.SetColumnSpan(MainGrid, tall ? 2 : 1);
+    }
+
+    private static void Place(FrameworkElement part, Panel into, Thickness margin)
+    {
+        part.Margin = margin;
+        part.VerticalAlignment = VerticalAlignment.Center;
+        part.HorizontalAlignment = HorizontalAlignment.Left;
+        into.Children.Add(part);
+    }
+}
