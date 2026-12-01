@@ -10,7 +10,7 @@ Recycle Bin, where you can restore them. It is one portable `.exe`: no installer
 
 Your guide is **Captain Gigabeard**, a pixel-art pirate, with his parrot **Parrot-byte** on his shoulder.
 
-> **Status:** test build (0.1.0-beta). Not released yet.
+<p align="center"><img src="docs/drive-space.png" width="720" alt="Captain Storage, Drive Space page, dark theme"></p>
 
 ## Download and start
 
@@ -43,6 +43,8 @@ To remove it, delete `CaptainStorage.exe` and the folder `%LOCALAPPDATA%\Captain
   the page file and the sleep file.
 
 Hover a tag to see the reason for that file.
+
+<p align="center"><img src="docs/quick-clean.png" width="720" alt="Captain Storage, Quick Clean page, light theme"></p>
 
 ## Safety
 

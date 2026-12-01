@@ -200,7 +200,7 @@
                                     </Button>
                                     <Button x:Name="UpdateMenuButton" Style="{StaticResource GhostButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                             Click="CheckUpdates_Click" Margin="0,0,0,4"
-                                            ToolTip="Ask the Pixel Posse relay for the newest version. Only the request is sent, nothing about your PC. Nothing is downloaded without your yes. Works only when Online.">
+                                            ToolTip="Ask GitHub for the newest version. Only the request is sent, nothing about your PC. Nothing is downloaded without your yes. Works only when Online.">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="&#x2B06;" FontFamily="Segoe UI Emoji" Margin="0,0,8,0" VerticalAlignment="Center"/>
                                             <TextBlock x:Name="UpdateMenuText" Text="Check for Updates" VerticalAlignment="Center"/>

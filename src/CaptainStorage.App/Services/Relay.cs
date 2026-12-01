@@ -20,7 +20,7 @@ public static class Relay
     /// <summary>The name of this program at the relay (its inbox is "captain-storage-inbox").</summary>
     public const string AppName = "captain-storage";
 
-    internal static readonly HttpClient Http = CreateClient();
+    private static readonly HttpClient Http = CreateClient();
 
     private static HttpClient CreateClient()
     {
