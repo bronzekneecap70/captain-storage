@@ -50,12 +50,16 @@ public sealed class FileRow : INotifyPropertyChanged
 {
     private bool _isTicked;
 
-    public FileRow(FoundFile file, FileVerdict verdict, string? note = null)
+    public FileRow(FoundFile file, FileVerdict verdict, string? note = null, bool showSize = true)
     {
         File = file;
         Verdict = verdict;
         Note = note;
+        ShowSize = showSize;
     }
+
+    /// <summary>False on Duplicate Files: the size is in the group header, not on every copy.</summary>
+    public bool ShowSize { get; }
 
     /// <summary>A line shown in place of the folder (Old Downloads shows the age there).</summary>
     public string? Note { get; }

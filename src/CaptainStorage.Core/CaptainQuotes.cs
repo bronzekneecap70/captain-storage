@@ -40,15 +40,15 @@ public static class CaptainQuotes
     };
 
     public static string DrivesPage(bool anyDrive) => anyDrive
-        ? "Pick a drive and I'll hunt for the big stuff. I only look, I touch nothing."
+        ? "Pick a drive and I'll hunt for the big stuff, matey."
         : "Arr, I see no drives. That be strange, matey.";
 
     public const string FilesEmpty = "No map yet! Scan a drive first, on the Drive Space tab.";
-    public const string FilesPage = "Here be the biggest files. Tick what ye want gone, then click Move to Recycle Bin.";
+    public const string FilesPage = "Big cargo first! Hover a tag and I'll tell ye why I think so.";
     public const string FoldersEmpty = "No map yet! Scan a drive first, and I'll show where the space goes.";
-    public const string FoldersPage = "Every folder, biggest first. Click one to sail inside.";
+    public const string FoldersPage = "Follow the biggest folder, matey. That be where the treasure hides.";
 
-    public const string CleanPage = "Quick Clean finds the junk no sailor needs. Tick a group, then Move to Recycle Bin.";
+    public const string CleanPage = "Arr, the bilge be full o' junk again. No sailor needs it.";
     public const string CleanLooking = "Searchin' the bilge for junk...";
 
     public static string CleanFound(long bytes) => bytes > 0
@@ -56,10 +56,10 @@ public static class CaptainQuotes
         : "Shipshape! No junk to clean right now.";
 
     public static string DownloadsPage(int files) => files > 0
-        ? "Old downloads, oldest first. Forgotten cargo, most of it. Tick what ye want gone."
+        ? "Forgotten cargo, most of it. Who needs a setup file from last year?"
         : "Yer Downloads be empty. A clean deck!";
 
-    public const string DupesPage = "Same treasure, buried twice? I compare every byte. One copy always stays.";
+    public const string DupesPage = "Same treasure, buried twice? That be wasted space in the hold.";
     public const string DupesSearching = "Comparin' every byte. This may take a while, matey...";
     public const string KeepOneCopy = "Avast! One copy stays. I won't let ye sink every one.";
 
@@ -77,6 +77,9 @@ public static class CaptainQuotes
 
     public static string Moved(int files, long bytes) =>
         $"Arr! {files} file{(files == 1 ? "" : "s")} sent to the Recycle Bin. {Sizes.Spoken(bytes)} freed. Ye can still get them back.";
+
+    public static string PutBack(int files) =>
+        $"Arr, {files} file{(files == 1 ? "" : "s")} back aboard. No harm done.";
 
     public const string NothingMoved = "Nothing moved. Yer files be where they were.";
     public const string NothingTicked = "Tick a file first, matey. I move only what ye pick.";

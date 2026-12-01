@@ -130,6 +130,59 @@ public static class RecycleBin
         return op.fAnyOperationsAborted;
     }
 
+    /// <summary>
+    /// Undo: puts files that this program moved back where they were, with the Recycle Bin's own Restore
+    /// (the same as right-click > Restore in the Recycle Bin). A file is matched by its old folder, name and size.
+    /// Returns the files that are back. Files that the user already emptied or restored are skipped.
+    /// </summary>
+    public static List<string> Restore(IReadOnlyCollection<(string Path, long Size)> files)
+    {
+        var restored = new List<string>();
+        var wanted = files.Where(f => !File.Exists(f.Path)).ToList();
+        if (wanted.Count == 0) return restored;
+        try
+        {
+            var type = Type.GetTypeFromProgID("Shell.Application");
+            if (type is null) return restored;
+            dynamic shell = Activator.CreateInstance(type)!;
+            dynamic bin = shell.NameSpace(10);   // 10 = the Recycle Bin
+            if (bin is null) return restored;
+            // Read each Recycle Bin entry one time: old folder, shown name and size.
+            var items = new List<(string From, string Name, long Size, dynamic Item)>();
+            foreach (dynamic item in bin.Items())
+            {
+                try
+                {
+                    var from = ((string)(item.ExtendedProperty("System.Recycle.DeletedFrom") ?? "")).TrimEnd('\\');
+                    string shown = item.Name;
+                    long length = Convert.ToInt64((object)item.Size);
+                    items.Add((from, shown, length, item));
+                }
+                catch (Exception bad) when (bad is COMException or InvalidCastException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
+            }
+            foreach (var (path, size) in wanted)
+            {
+                var folder = (Path.GetDirectoryName(path) ?? "").TrimEnd('\\');
+                var name = Path.GetFileName(path);
+                var plain = Path.GetFileNameWithoutExtension(path);
+                var i = items.FindIndex(it => it.Size == size &&
+                    string.Equals(it.From, folder, StringComparison.OrdinalIgnoreCase) &&
+                    (string.Equals(it.Name, name, StringComparison.OrdinalIgnoreCase) || string.Equals(it.Name, plain, StringComparison.OrdinalIgnoreCase)));
+                if (i < 0) continue;
+                var entry = items[i].Item;
+                items.RemoveAt(i);
+                try { entry.InvokeVerb("undelete"); }
+                catch (Exception bad) when (bad is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { continue; }
+                if (File.Exists(path)) restored.Add(path);
+            }
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+        {
+            Log.Warn("undo", "Recycle Bin restore failed: " + ex.GetType().Name);
+        }
+        return restored;
+    }
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool GetVolumeNameForVolumeMountPoint(string mountPoint, System.Text.StringBuilder name, int length);
 

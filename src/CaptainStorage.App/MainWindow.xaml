@@ -42,7 +42,8 @@
                                    ToolTip="{Binding Details}" ToolTipService.InitialShowDelay="400"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2" HorizontalAlignment="Right" Margin="0,0,10,0" MinWidth="118">
-                        <TextBlock Text="{Binding SizeText}" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                        <TextBlock Text="{Binding SizeText}" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Right"
+                                   Visibility="{Binding ShowSize, Converter={StaticResource BoolToVis}}"/>
                         <Border x:Name="Tag" Style="{StaticResource Tag}" HorizontalAlignment="Right" Margin="0,5,0,0"
                                 Background="{DynamicResource WarnTagBrush}" BorderBrush="{DynamicResource WarnBrush}" ToolTip="{Binding Reason}">
                             <TextBlock x:Name="TagText" Text="{Binding TagText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource WarnBrush}"/>
@@ -445,6 +446,8 @@
                                  ToolTip="Every file in your Downloads folder.">
                         <TextBlock x:Name="AgeAllText" Text="All" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
                     </RadioButton>
+                    <Button x:Name="TickShownButton" Style="{StaticResource GhostButton}" Content="Tick All Shown" Click="TickShown_Click" Margin="6,0,0,8"
+                            Padding="12,4" VerticalAlignment="Top" ToolTip="Ticks every file in the list below (not KEEP files). Nothing moves until you click Move to Recycle Bin."/>
                 </WrapPanel>
                 <ListBox x:Name="DownloadList" Grid.Row="3" Background="Transparent" BorderThickness="0" Padding="0,0,8,0"
                          ItemContainerStyle="{StaticResource PlainItem}" ItemTemplate="{StaticResource FileRowTemplate}"
@@ -663,6 +666,8 @@
                     <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button x:Name="UpButton" Style="{StaticResource GhostButton}" Content="&#x2039;  Up One Folder" Click="Up_Click" Margin="10,0,0,0"
                                 Visibility="Collapsed" ToolTip="Go to the folder that holds this one."/>
+                        <Button x:Name="UndoButton" Style="{StaticResource GhostButton}" Content="&#x21A9;  Undo Last Move" Click="Undo_Click" Margin="10,0,0,0"
+                                Visibility="Collapsed" ToolTip="Puts the files from your last move back where they were, from the Recycle Bin. Asks first."/>
                         <Button x:Name="UntickButton" Style="{StaticResource GhostButton}" Content="Untick All" Click="Untick_Click" Margin="10,0,0,0"
                                 Visibility="Collapsed"/>
                         <Button x:Name="MoveButton" Style="{StaticResource PrimaryButton}" Content="Move to Recycle Bin" Click="Move_Click" Margin="10,0,0,0"

@@ -112,7 +112,7 @@ public partial class MainWindow
                 $"Together: {Sizes.Text(ticked.Sum(r => r.File.Size))}. You can get them back from the Recycle Bin until you empty it.",
                 ticked.Select(r => (r.Name, r.SizeText)).ToList(), "Move to Recycle Bin"), Path.Combine(folder, $"5-dialog-{t}-confirm.png"));
             await SaveDialogAsync(CaptainDialog.Build(this, "Done.",
-                "3 files are in the Recycle Bin now. You freed 4.2 GB.\n\nTo get a file back: open the Recycle Bin on your desktop, right-click the file, and click Restore.\n\nNot moved (1):",
+                "3 files are in the Recycle Bin now. You freed 4.2 GB.\n\nChanged your mind? Click Undo Last Move at the bottom right to put them back.\n\nNot moved (1):",
                 new List<(string, string)> { ("setup-log.txt", RecycleBin.Explain(MoveProblem.InUse)) }, null), Path.Combine(folder, $"5-dialog-{t}-done.png"));
             await SaveDialogAsync(new ReportDialog(this, ReportKind.Bug, "Files"), Path.Combine(folder, $"5-dialog-{t}-report.png"));
         }

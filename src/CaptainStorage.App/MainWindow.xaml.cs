@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     private List<FileRow> _rows = new();
     private List<CleanRow> _cleanRows = new();
     private List<FileRow> _downloadRows = new();
+    private List<(string Path, long Size)> _lastMoved = new();
     private List<DuplicateRow> _dupes = new();
     private bool _dupesSearched;
     private bool _dupesBusy;
@@ -150,6 +151,7 @@ public partial class MainWindow : Window
         var onClean = _tab == Tab.Clean && _cleanLooked;
         var onDownloads = (_tab == Tab.Downloads && _downloadRows.Count > 0) || (_tab == Tab.Dupes && _dupes.Count > 0);
         UntickButton.Visibility = Vis(onFiles || onDownloads);
+        UndoButton.Visibility = Vis(_lastMoved.Count > 0 && _tab != Tab.Folders);
         MoveButton.Visibility = Vis(onFiles || onClean || onDownloads);
 
         var ticked = TickableRows.Where(r => r.IsTicked).ToList();
@@ -166,7 +168,7 @@ public partial class MainWindow : Window
                 ? "Tick the files you want to move to the Recycle Bin."
                 : $"{ticked.Count} file{(ticked.Count == 1 ? "" : "s")} ticked · {Sizes.Text(ticked.Sum(r => r.File.Size))}",
             Tab.Folders when _folder is not null => $"{_folder.Path} · {Sizes.Text(_folder.Size)}",
-            _ => "Reading only. Nothing changes until you choose.",
+            _ => "",
         };
     }
 
@@ -350,6 +352,7 @@ public partial class MainWindow : Window
         var notMoved = results.Where(r => r.Result.Problem != MoveProblem.None).ToList();
         var gone = results.Where(r => r.Result.Problem == MoveProblem.Gone).Select(r => r.Row).ToList();
         var freed = moved.Sum(r => r.File.Size);
+        if (moved.Count > 0) _lastMoved = moved.Select(r => (r.File.Path, r.File.Size)).ToList();
         Log.Info("move", $"Moved {moved.Count} of {ticked.Count} files to the Recycle Bin, {Sizes.Text(freed)}; " +
                          string.Join(", ", notMoved.GroupBy(n => n.Result.Problem).Select(g => $"{g.Key}: {g.Count()}")));
 
@@ -363,7 +366,7 @@ public partial class MainWindow : Window
         var message = moved.Count == 0
             ? "Nothing was moved. Your files are where they were."
             : $"{moved.Count} file{(moved.Count == 1 ? " is" : "s are")} in the Recycle Bin now. You freed {Sizes.Text(freed)}.\n\n" +
-              "To get a file back: open the Recycle Bin on your desktop, right-click the file, and click Restore.";
+              "Changed your mind? Click Undo Last Move at the bottom right to put them back.";
         var problems = notMoved.Where(n => n.Result.Problem != MoveProblem.Gone)
             .Select(n => (n.Row.Name, RecycleBin.Explain(n.Result.Problem))).ToList();
         if (problems.Count > 0) message += $"\n\nNot moved ({problems.Count}):";
@@ -433,6 +436,7 @@ public partial class MainWindow : Window
 
         var moved = results.Where(r => r.Problem == MoveProblem.None).ToList();
         var freed = moved.Sum(r => r.Size);
+        if (moved.Count > 0) _lastMoved = moved.Select(r => (r.Path, r.Size)).ToList();
         var problems = results.Where(r => r.Problem is not (MoveProblem.None or MoveProblem.Gone))
             .GroupBy(r => r.Problem).ToList();
         Log.Info("clean", $"Moved {moved.Count} of {files.Count} files to the Recycle Bin, {Sizes.Text(freed)}; " +
@@ -441,7 +445,7 @@ public partial class MainWindow : Window
         var message = moved.Count == 0
             ? "Nothing was moved. Your files are where they were."
             : $"{moved.Count:N0} file{(moved.Count == 1 ? " is" : "s are")} in the Recycle Bin now. You freed {Sizes.Text(freed)}.\n\n" +
-              "To get a file back: open the Recycle Bin on your desktop, right-click the file, and click Restore.";
+              "Changed your mind? Click Undo Last Move at the bottom right to put them back.";
         var lines = problems.Select(g => ($"{g.Count():N0} file{(g.Count() == 1 ? "" : "s")}", RecycleBin.Explain(g.Key))).ToList();
         if (lines.Count > 0) message += "\n\nNot moved:";
         CaptainDialog.Show(this, moved.Count == 0 ? "Nothing moved." : "Done.", message, lines.Count > 0 ? lines : null);
@@ -454,7 +458,45 @@ public partial class MainWindow : Window
         _ = LookForJunkAsync(talk: false);
     }
 
+    // ---------- Undo ----------
+
+    private void Undo_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lastMoved.Count == 0) return;
+        var total = _lastMoved.Sum(f => f.Size);
+        if (!CaptainDialog.Confirm(this, $"Put {_lastMoved.Count:N0} file{(_lastMoved.Count == 1 ? "" : "s")} back?",
+                $"Together: {Sizes.Text(total)}. Captain Storage takes them out of the Recycle Bin and puts them back in their old folders.",
+                _lastMoved.Take(200).Select(f => (System.IO.Path.GetFileName(f.Path), Sizes.Text(f.Size))).ToList(), "Put Them Back"))
+            return;
+
+        List<string> back;
+        Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+        try { back = RecycleBin.Restore(_lastMoved); }
+        finally { Mouse.OverrideCursor = null; }
+        var missing = _lastMoved.Count - back.Count;
+        Log.Info("undo", $"Put back {back.Count} of {_lastMoved.Count} files");
+        _lastMoved = new();
+        RefreshFooter();
+        LoadDrives();
+        if (_cleanLooked) _ = LookForJunkAsync(talk: false);
+        if (_tab == Tab.Downloads) LoadDownloads();
+
+        var message = back.Count == 0
+            ? "No file was put back. They may have left the Recycle Bin already (emptied or restored by hand)."
+            : $"{back.Count:N0} file{(back.Count == 1 ? " is" : "s are")} back in {(back.Count == 1 ? "its" : "their")} old folder{(back.Count == 1 ? "" : "s")}." +
+              (missing > 0 ? $"\n\n{missing:N0} could not be found in the Recycle Bin. Open the Recycle Bin on your desktop to look for them." : "") +
+              (_scans.Count > 0 ? "\n\nScan the drive again to see them in Biggest Files and Biggest Folders." : "");
+        CaptainDialog.Show(this, back.Count == 0 ? "Nothing put back." : "Done.", message);
+        Say(back.Count > 0 ? CaptainQuotes.PutBack(back.Count) : CaptainQuotes.NothingMoved);
+    }
+
     // ---------- Old Downloads ----------
+
+    private void TickShown_Click(object sender, RoutedEventArgs e)
+    {
+        if (DownloadList.ItemsSource is not IEnumerable<FileRow> shown) return;
+        foreach (var row in shown.Where(r => r.CanMove)) row.IsTicked = true;
+    }
 
     /// <summary>Reads the Downloads folder again (fast: only the files right in it). Ticks are kept by path.</summary>
     private void LoadDownloads()
@@ -497,6 +539,7 @@ public partial class MainWindow : Window
         // A row that is hidden by the filter is not moved by accident.
         foreach (var row in _downloadRows.Except(shown)) row.IsTicked = false;
         DownloadList.ItemsSource = shown;
+        TickShownButton.IsEnabled = shown.Any(r => r.CanMove);
         DownloadList.Visibility = Vis(shown.Count > 0);
         DownloadsEmpty.Visibility = Vis(shown.Count == 0);
         DownloadsEmptyLine.Text = _downloadRows.Count == 0 ? "Your Downloads folder has no files." : "No files this old in your Downloads folder.";
@@ -573,7 +616,7 @@ public partial class MainWindow : Window
 
     private void ShowDuplicates(IEnumerable<DuplicateGroup> groups)
     {
-        _dupes = groups.Select(g => new DuplicateRow(g, g.Copies.Select(f => new FileRow(f, _rules.Judge(f))).ToList())).ToList();
+        _dupes = groups.Select(g => new DuplicateRow(g, g.Copies.Select(f => new FileRow(f, _rules.Judge(f), showSize: false)).ToList())).ToList();
         foreach (var dupe in _dupes)
             foreach (var row in dupe.Rows)
                 row.PropertyChanged += (_, _) => KeepOneCopy(dupe, row);

@@ -27,7 +27,7 @@ To remove it, delete `CaptainStorage.exe` and the folder `%LOCALAPPDATA%\Captain
 |---|---|
 | **Drive Space** | Every internal drive with a used/free bar. Click **Scan This Drive** to read the size of every file on it. |
 | **Quick Clean** | Junk that is safe to remove, with no drive scan: temporary files older than 2 days, crash reports, and installer packages (.msi, .msix, .appx) in Downloads. Tick a group and click **Move to Recycle Bin**. |
-| **Old Downloads** | The files right in your Downloads folder, oldest first, with how long ago each came in. Filter by age (1 month, 6 months, 1 year). |
+| **Old Downloads** | The files right in your Downloads folder, oldest first, with how long ago each came in. Filter by age (1 month, 6 months, 1 year); **Tick All Shown** ticks the whole list. |
 | **Biggest Files** | The 500 biggest files on the scanned drive, each with a tag: **SAFE TO DELETE**, **CHECK FIRST** or **KEEP**. Tick files and click **Move to Recycle Bin**. |
 | **Duplicate Files** | Files of 1 MB or more that are saved more than one time in your user folder (same content, byte for byte). **Tick All Extra Copies** keeps the oldest copy. One copy always stays. |
 | **Biggest Folders** | Every folder with its size, biggest first. Click a folder to look inside. |
@@ -53,6 +53,7 @@ Hover a tag to see the reason for that file.
   of the drive: if the drive has no bin, or the file is bigger than the bin, the file is not touched.
 - **You confirm every move.** A window lists every ticked file and the total size first. After the move, a
   window says what was moved and what was not (and why).
+- **Undo.** **Undo Last Move** puts the files from your last move back in their old folders, from the Recycle Bin.
 - **No admin rights.** Folders that Windows locks for normal users are skipped and marked **LOCKED**.
 - **Offline by default.** When you switch it Online, the program uses the internet for two things only: to send a
   bug report or a feature request that you wrote, read and sent, and to check for a newer version. It sends no
