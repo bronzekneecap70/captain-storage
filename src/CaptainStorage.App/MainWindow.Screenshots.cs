@@ -65,6 +65,7 @@ public partial class MainWindow
         {
             ("drives", () => ShowTab(Tab.Drives), CaptainQuotes.DrivesPage(true)),
             ("clean", () => ShowTab(Tab.Clean), CaptainQuotes.CleanPage),
+            ("downloads", () => { AgeAll.IsChecked = true; LoadDownloads(); ShowTab(Tab.Downloads); }, CaptainQuotes.DownloadsPage(1)),
             ("files", () => ShowTab(Tab.Files), CaptainQuotes.FilesPage),
             ("folders", () => ShowTab(Tab.Folders), CaptainQuotes.FoldersPage),
         };

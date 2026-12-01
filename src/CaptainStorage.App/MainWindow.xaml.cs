@@ -16,7 +16,7 @@ namespace CaptainStorage.App;
 
 public partial class MainWindow : Window
 {
-    private enum Tab { Drives, Clean, Files, Folders }
+    private enum Tab { Drives, Clean, Downloads, Files, Folders }
 
     private readonly FileRules _rules = new(PcFolders.Read());
     private readonly Dictionary<string, ScanResult> _scans = new(StringComparer.OrdinalIgnoreCase);
@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _scanCancel;
     private List<FileRow> _rows = new();
     private List<CleanRow> _cleanRows = new();
+    private List<FileRow> _downloadRows = new();
     private bool _cleanLooked;
     private FolderNode? _folder;
     private Tab _tab = Tab.Drives;
@@ -87,8 +88,9 @@ public partial class MainWindow : Window
     private void Tab_Checked(object sender, RoutedEventArgs e)
     {
         if (!IsInitialized) return;
-        var tab = sender == CleanTab ? Tab.Clean : sender == FilesTab ? Tab.Files : sender == FoldersTab ? Tab.Folders : Tab.Drives;
+        var tab = sender == CleanTab ? Tab.Clean : sender == DownloadsTab ? Tab.Downloads : sender == FilesTab ? Tab.Files : sender == FoldersTab ? Tab.Folders : Tab.Drives;
         if (tab == _tab) return;
+        if (tab == Tab.Downloads) LoadDownloads();
         ShowTab(tab);
         if (tab == Tab.Clean && !_cleanLooked)
         {
@@ -98,6 +100,7 @@ public partial class MainWindow : Window
         Say(tab switch
         {
             Tab.Clean => CaptainQuotes.CleanPage,
+            Tab.Downloads => CaptainQuotes.DownloadsPage(_downloadRows.Count),
             Tab.Files => _scan is null ? CaptainQuotes.FilesEmpty : CaptainQuotes.FilesPage,
             Tab.Folders => _scan is null ? CaptainQuotes.FoldersEmpty : CaptainQuotes.FoldersPage,
             _ => CaptainQuotes.DrivesPage(DriveList.Items.Count > 0),
@@ -108,11 +111,12 @@ public partial class MainWindow : Window
     {
         if (tab != _tab || !IsLoaded) Log.Info("page", tab.ToString());
         _tab = tab;
-        var radio = tab switch { Tab.Clean => CleanTab, Tab.Files => FilesTab, Tab.Folders => FoldersTab, _ => DrivesTab };
+        var radio = tab switch { Tab.Clean => CleanTab, Tab.Downloads => DownloadsTab, Tab.Files => FilesTab, Tab.Folders => FoldersTab, _ => DrivesTab };
         if (radio.IsChecked != true) radio.IsChecked = true;
 
         DrivesPanel.Visibility = Vis(tab == Tab.Drives);
         CleanPanel.Visibility = Vis(tab == Tab.Clean);
+        DownloadsPanel.Visibility = Vis(tab == Tab.Downloads);
         FilesPanel.Visibility = Vis(tab == Tab.Files);
         FoldersPanel.Visibility = Vis(tab == Tab.Folders);
 
@@ -133,10 +137,11 @@ public partial class MainWindow : Window
         UpButton.Visibility = Vis(_tab == Tab.Folders && _scan is not null && _folder is not null && _folder != _scan.Tree);
         var onFiles = _tab == Tab.Files && _scan is not null;
         var onClean = _tab == Tab.Clean && _cleanLooked;
-        UntickButton.Visibility = Vis(onFiles);
-        MoveButton.Visibility = Vis(onFiles || onClean);
+        var onDownloads = _tab == Tab.Downloads;
+        UntickButton.Visibility = Vis(onFiles || onDownloads);
+        MoveButton.Visibility = Vis(onFiles || onClean || onDownloads);
 
-        var ticked = _rows.Where(r => r.IsTicked).ToList();
+        var ticked = TickableRows.Where(r => r.IsTicked).ToList();
         var cleanTicked = _cleanRows.Where(r => r.IsTicked).ToList();
         UntickButton.IsEnabled = ticked.Count > 0;
         MoveButton.IsEnabled = onClean ? cleanTicked.Count > 0 : ticked.Count > 0;
@@ -145,7 +150,7 @@ public partial class MainWindow : Window
             Tab.Clean when _cleanLooked => cleanTicked.Count == 0
                 ? "Tick a group to move it to the Recycle Bin."
                 : $"{cleanTicked.Sum(r => r.Group.Files.Count):N0} files ticked · {Sizes.Text(cleanTicked.Sum(r => r.Group.Size))}",
-            Tab.Files when _scan is not null => ticked.Count == 0
+            Tab.Downloads or Tab.Files when _tab == Tab.Downloads || _scan is not null => ticked.Count == 0
                 ? "Tick the files you want to move to the Recycle Bin."
                 : $"{ticked.Count} file{(ticked.Count == 1 ? "" : "s")} ticked · {Sizes.Text(ticked.Sum(r => r.File.Size))}",
             Tab.Folders when _folder is not null => $"{_folder.Path} · {Sizes.Text(_folder.Size)}",
@@ -272,8 +277,16 @@ public partial class MainWindow : Window
         if (safe.Count > 0) Say($"Ticked {safe.Count} safe file{(safe.Count == 1 ? "" : "s")}: {Sizes.Spoken(safe.Sum(r => r.File.Size))}. Click Move to Recycle Bin when ye be ready.");
     }
 
+    /// <summary>The file rows of the page that is open now (Biggest Files or Old Downloads).</summary>
+    private List<FileRow> TickableRows => _tab == Tab.Downloads ? _downloadRows : _rows;
+
     private void Untick_Click(object sender, RoutedEventArgs e)
     {
+        if (_tab == Tab.Downloads)
+        {
+            foreach (var row in _downloadRows) row.IsTicked = false;
+            return;
+        }
         foreach (var row in _rows) row.IsTicked = false;
     }
 
@@ -289,8 +302,8 @@ public partial class MainWindow : Window
             CleanMove();
             return;
         }
-        var ticked = _rows.Where(r => r.IsTicked).ToList();
-        if (ticked.Count == 0 || _scan is null)
+        var ticked = TickableRows.Where(r => r.IsTicked).ToList();
+        if (ticked.Count == 0 || (_tab == Tab.Files && _scan is null))
         {
             Say(CaptainQuotes.NothingTicked);
             return;
@@ -323,9 +336,10 @@ public partial class MainWindow : Window
         Log.Info("move", $"Moved {moved.Count} of {ticked.Count} files to the Recycle Bin, {Sizes.Text(freed)}; " +
                          string.Join(", ", notMoved.GroupBy(n => n.Result.Problem).Select(g => $"{g.Key}: {g.Count()}")));
 
-        _scan.Forget(moved.Concat(gone).Select(r => r.File));
         foreach (var row in notMoved) row.Row.IsTicked = false;
-        ShowResult(_scan);
+        foreach (var scan in _scans.Values) scan.Forget(moved.Concat(gone).Select(r => r.File));
+        if (_scan is not null) ShowResult(_scan);
+        if (_tab == Tab.Downloads) LoadDownloads();
         LoadDrives();
 
         var message = moved.Count == 0
@@ -416,9 +430,63 @@ public partial class MainWindow : Window
         Say(moved.Count > 0 ? CaptainQuotes.Moved(moved.Count, freed) : CaptainQuotes.NothingMoved);
         var movedPaths = moved.Select(r => r.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var scan in _scans.Values) scan.Forget(files.Where(f => movedPaths.Contains(f.Path)));
+        _downloadRows.Clear();
         if (_scan is not null) ShowResult(_scan);
         LoadDrives();
         _ = LookForJunkAsync(talk: false);
+    }
+
+    // ---------- Old Downloads ----------
+
+    /// <summary>Reads the Downloads folder again (fast: only the files right in it). Ticks are kept by path.</summary>
+    private void LoadDownloads()
+    {
+        var ticked = _downloadRows.Where(r => r.IsTicked).Select(r => r.File.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var now = DateTime.Now;
+        _downloadRows = OldDownloads.Find(PcFolders.Downloads())
+            .Select(f => new FileRow(f, _rules.Judge(f), $"Downloaded {OldDownloads.Age(f.LastWrite, now)}"))
+            .ToList();
+        foreach (var row in _downloadRows)
+        {
+            if (ticked.Contains(row.File.Path)) row.IsTicked = true;
+            row.PropertyChanged += (_, _) => RefreshFooter();
+        }
+        RefreshDownloads();
+    }
+
+    private TimeSpan? AgeFilter =>
+        AgeMonth.IsChecked == true ? TimeSpan.FromDays(30)
+        : AgeHalf.IsChecked == true ? TimeSpan.FromDays(182)
+        : AgeYear.IsChecked == true ? TimeSpan.FromDays(365)
+        : null;
+
+    private void Age_Checked(object sender, RoutedEventArgs e)
+    {
+        if (IsInitialized) RefreshDownloads();
+    }
+
+    private void RefreshDownloads()
+    {
+        var now = DateTime.Now;
+        int Older(int days) => _downloadRows.Count(r => now - r.File.LastWrite >= TimeSpan.FromDays(days));
+        AgeMonthText.Text = $"Older than 1 Month ({Older(30)})";
+        AgeHalfText.Text = $"Older than 6 Months ({Older(182)})";
+        AgeYearText.Text = $"Older than 1 Year ({Older(365)})";
+        AgeAllText.Text = $"All ({_downloadRows.Count})";
+
+        var age = AgeFilter;
+        var shown = age is { } a ? _downloadRows.Where(r => now - r.File.LastWrite >= a).ToList() : _downloadRows;
+        // A row that is hidden by the filter is not moved by accident.
+        foreach (var row in _downloadRows.Except(shown)) row.IsTicked = false;
+        DownloadList.ItemsSource = shown;
+        DownloadList.Visibility = Vis(shown.Count > 0);
+        DownloadsEmpty.Visibility = Vis(shown.Count == 0);
+        DownloadsEmptyLine.Text = _downloadRows.Count == 0 ? "Your Downloads folder has no files." : "No files this old in your Downloads folder.";
+        var total = shown.Sum(r => r.File.Size);
+        DownloadsLine.Text = shown.Count == 0
+            ? "Old downloads are often forgotten."
+            : $"{shown.Count} file{(shown.Count == 1 ? "" : "s")}, {Sizes.Text(total)} together. Oldest first.";
+        RefreshFooter();
     }
 
     // ---------- Biggest Folders ----------
@@ -670,7 +738,7 @@ public partial class MainWindow : Window
         SidebarWrap.Visibility = Vis(tall);
         SidebarDock.Visibility = Vis(!tall);
         TabList.Orientation = tall ? Orientation.Horizontal : Orientation.Vertical;
-        foreach (var tab in new[] { DrivesTab, CleanTab, FilesTab, FoldersTab })
+        foreach (var tab in new[] { DrivesTab, CleanTab, DownloadsTab, FilesTab, FoldersTab })
             tab.Margin = tall ? new Thickness(0, 0, 8, 6) : new Thickness(0, 0, 0, 6);
         LogoBlock.Width = tall ? 210 : double.NaN;
 

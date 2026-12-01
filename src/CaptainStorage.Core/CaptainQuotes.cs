@@ -55,6 +55,10 @@ public static class CaptainQuotes
         ? $"Found {Sizes.Spoken(bytes)} of junk. Tick what ye want gone."
         : "Shipshape! No junk to clean right now.";
 
+    public static string DownloadsPage(int files) => files > 0
+        ? "Old downloads, oldest first. Forgotten cargo, most of it. Tick what ye want gone."
+        : "Yer Downloads be empty. A clean deck!";
+
     public static string ScanStart(string drive) => $"Hoist the sails! Searching {drive} for treasure...";
 
     public static string ScanDone(long bytes, int safeFiles, long safeBytes) => safeFiles > 0

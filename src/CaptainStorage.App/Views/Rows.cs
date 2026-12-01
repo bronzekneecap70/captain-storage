@@ -50,11 +50,16 @@ public sealed class FileRow : INotifyPropertyChanged
 {
     private bool _isTicked;
 
-    public FileRow(FoundFile file, FileVerdict verdict)
+    public FileRow(FoundFile file, FileVerdict verdict, string? note = null)
     {
         File = file;
         Verdict = verdict;
+        Note = note;
     }
+
+    /// <summary>A line shown in place of the folder (Old Downloads shows the age there).</summary>
+    public string? Note { get; }
+    public string SubText => Note ?? Folder;
 
     public FoundFile File { get; }
     public FileVerdict Verdict { get; }

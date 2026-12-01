@@ -38,7 +38,7 @@
                               ToolTip="{Binding TickHelp}" AutomationProperties.Name="{Binding Name}"/>
                     <StackPanel Grid.Column="1" Margin="0,0,12,0">
                         <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                        <TextBlock Text="{Binding Folder}" FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"
+                        <TextBlock Text="{Binding SubText}" FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"
                                    ToolTip="{Binding Details}" ToolTipService.InitialShowDelay="400"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2" HorizontalAlignment="Right" Margin="0,0,10,0" MinWidth="118">
@@ -223,6 +223,11 @@
                             <TextBlock Text="&#x1F9F9;  Quick Clean" TextWrapping="Wrap"
                                        Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
                         </RadioButton>
+                        <RadioButton x:Name="DownloadsTab" Style="{StaticResource TabButton}" GroupName="Tabs" Margin="0,0,0,6"
+                                     Checked="Tab_Checked" ToolTip="The files in your Downloads folder, oldest first. Old downloads are often forgotten.">
+                            <TextBlock Text="&#x1F4E5;  Old Downloads" TextWrapping="Wrap"
+                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                        </RadioButton>
                         <RadioButton x:Name="FilesTab" Style="{StaticResource TabButton}" GroupName="Tabs" Margin="0,0,0,6"
                                      Checked="Tab_Checked" ToolTip="The biggest files on the scanned drive. Tick files to move them to the Recycle Bin.">
                             <TextBlock Text="&#x1F4E6;  Biggest Files" TextWrapping="Wrap"
@@ -395,6 +400,52 @@
                     </ItemsControl>
                 </StackPanel>
             </ScrollViewer>
+
+            <!-- ================= Old Downloads ================= -->
+            <Grid x:Name="DownloadsPanel" Grid.Row="0" Margin="32,24,16,0" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Old Downloads" Style="{StaticResource PageTitle}"/>
+                    <ContentControl Style="{StaticResource InfoMark}" Margin="10,8,0,0"
+                                    ToolTip="The files right in your Downloads folder, oldest first. The date is when the file was downloaded or last changed, whichever is newer. Subfolders are not listed: see them on the Biggest Folders page. Ticked files go to the Recycle Bin, where you can restore them."/>
+                </StackPanel>
+                <TextBlock x:Name="DownloadsLine" Grid.Row="1" Style="{StaticResource PageLine}" Text="Old downloads are often forgotten."/>
+                <WrapPanel Grid.Row="2" Margin="0,0,0,8">
+                    <RadioButton x:Name="AgeMonth" Style="{StaticResource Chip}" GroupName="Age" IsChecked="True" Checked="Age_Checked"
+                                 ToolTip="Files downloaded more than 1 month ago.">
+                        <TextBlock x:Name="AgeMonthText" Text="Older than 1 Month" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                    </RadioButton>
+                    <RadioButton x:Name="AgeHalf" Style="{StaticResource Chip}" GroupName="Age" Checked="Age_Checked"
+                                 ToolTip="Files downloaded more than 6 months ago.">
+                        <TextBlock x:Name="AgeHalfText" Text="Older than 6 Months" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                    </RadioButton>
+                    <RadioButton x:Name="AgeYear" Style="{StaticResource Chip}" GroupName="Age" Checked="Age_Checked"
+                                 ToolTip="Files downloaded more than 1 year ago.">
+                        <TextBlock x:Name="AgeYearText" Text="Older than 1 Year" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                    </RadioButton>
+                    <RadioButton x:Name="AgeAll" Style="{StaticResource Chip}" GroupName="Age" Checked="Age_Checked"
+                                 ToolTip="Every file in your Downloads folder.">
+                        <TextBlock x:Name="AgeAllText" Text="All" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                    </RadioButton>
+                </WrapPanel>
+                <ListBox x:Name="DownloadList" Grid.Row="3" Background="Transparent" BorderThickness="0" Padding="0,0,8,0"
+                         ItemContainerStyle="{StaticResource PlainItem}" ItemTemplate="{StaticResource FileRowTemplate}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"/>
+                <Border x:Name="DownloadsEmpty" Grid.Row="3" Style="{StaticResource Card}" VerticalAlignment="Top" HorizontalAlignment="Left"
+                        MaxWidth="520" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="Nothing here." FontFamily="{StaticResource TitleFont}" FontSize="24" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="DownloadsEmptyLine" Text="No files this old in your Downloads folder." Foreground="{DynamicResource MutedBrush}"
+                                   TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
 
             <!-- ================= Biggest Files ================= -->
             <Grid x:Name="FilesPanel" Grid.Row="0" Margin="32,24,16,0" Visibility="Collapsed">

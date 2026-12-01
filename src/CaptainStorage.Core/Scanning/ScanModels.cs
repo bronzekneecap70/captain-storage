@@ -55,6 +55,7 @@ public sealed class ScanResult
     public required FolderNode Tree { get; init; }
 
     private readonly List<FoundFile> _biggest = new();
+    private readonly HashSet<string> _forgotten = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The biggest files, biggest first.</summary>
     public required IReadOnlyList<FoundFile> BiggestFiles
@@ -84,9 +85,18 @@ public sealed class ScanResult
     /// </summary>
     public void Forget(IEnumerable<FoundFile> files)
     {
-        foreach (var file in files)
+        // Matched by path, because another page (Quick Clean, Old Downloads) may have read the same file with
+        // another date. Files outside this drive are skipped.
+        foreach (var moved in files)
         {
-            if (!_biggest.Remove(file)) continue;
+            if (!PathText.IsUnder(moved.Path, Root) || !_forgotten.Add(PathText.Trim(moved.Path.Replace('/', '\\')))) continue;
+            var i = _biggest.FindIndex(b => PathText.Same(b.Path, moved.Path));
+            var file = moved;
+            if (i >= 0)
+            {
+                file = _biggest[i];
+                _biggest.RemoveAt(i);
+            }
             FileCount--;
             var node = Tree;
             while (true)
