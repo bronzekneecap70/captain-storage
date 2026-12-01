@@ -70,3 +70,20 @@ jobs:
           git add -A
           git commit -q -m "Layout screenshots"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" layout-shots
+
+      # The test exe also goes to the "test-build" branch (one commit, replaced on every run),
+      # so it can be fetched with git when the artifact download is not available.
+      - name: Save to the test-build branch
+        if: github.event_name == 'push'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force testbuild | Out-Null
+          Copy-Item out/CaptainStorage.exe testbuild/
+          Copy-Item tools/test-layout.bat testbuild/
+          Set-Location testbuild
+          git init -q -b test-build
+          git config user.name "Captain Storage"
+          git config user.email "362491531+bronzekneecap70@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Test build"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" test-build
