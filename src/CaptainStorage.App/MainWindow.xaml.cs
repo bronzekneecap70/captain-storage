@@ -147,7 +147,7 @@ public partial class MainWindow : Window
         UpButton.Visibility = Vis(_tab == Tab.Folders && _scan is not null && _folder is not null && _folder != _scan.Tree);
         var onFiles = _tab == Tab.Files && _scan is not null;
         var onClean = _tab == Tab.Clean && _cleanLooked;
-        var onDownloads = _tab == Tab.Downloads || (_tab == Tab.Dupes && _dupes.Count > 0);
+        var onDownloads = (_tab == Tab.Downloads && _downloadRows.Count > 0) || (_tab == Tab.Dupes && _dupes.Count > 0);
         UntickButton.Visibility = Vis(onFiles || onDownloads);
         MoveButton.Visibility = Vis(onFiles || onClean || onDownloads);
 
@@ -534,7 +534,8 @@ public partial class MainWindow : Window
         try
         {
             groups = await Task.Run(() => new DuplicateFinder().Find(folders.UserProfile,
-                f => PathText.IsAtOrUnder(f, appData) || PathText.IsAtOrUnder(f, folders.LocalAppData) || PathText.IsAtOrUnder(f, folders.RoamingAppData),
+                f => PathText.IsAtOrUnder(f, appData) || PathText.IsAtOrUnder(f, folders.LocalAppData) || PathText.IsAtOrUnder(f, folders.RoamingAppData)
+                     || IsToolFolder(PathText.NameOf(f)),
                 progress, cancel));
         }
         catch (OperationCanceledException) { stopped = true; }
@@ -559,6 +560,13 @@ public partial class MainWindow : Window
         DupesProgress.Text = "";
         Say(CaptainQuotes.DupesFound(groups.Count, groups.Sum(g => g.Extra)));
     }
+
+    /// <summary>
+    /// Folders that belong to tools, not to the user: dot folders in the user folder (.cargo, .nuget, .vscode, .git
+    /// and so on) and node_modules. Their copies are on purpose, and removing one can break the tool.
+    /// </summary>
+    private static bool IsToolFolder(string name) =>
+        name.StartsWith('.') || name.Equals("node_modules", StringComparison.OrdinalIgnoreCase);
 
     private void DupesStop_Click(object sender, RoutedEventArgs e) => _dupesCancel?.Cancel();
 

@@ -524,7 +524,7 @@
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="Duplicate Files" Style="{StaticResource PageTitle}"/>
                     <ContentControl Style="{StaticResource InfoMark}" Margin="10,8,0,0"
-                                    ToolTip="Captain Storage compares the content of the files in your user folder (Documents, Downloads, Pictures, Videos, Desktop and so on). Only files of 1 MB or more are compared. Two files count as copies only when every byte is the same, so a different name does not matter. Program data (AppData) is not searched. You cannot tick every copy of a file: one copy always stays."/>
+                                    ToolTip="Captain Storage compares the content of the files in your user folder (Documents, Downloads, Pictures, Videos, Desktop and so on). Only files of 1 MB or more are compared. Two files count as copies only when every byte is the same, so a different name does not matter. Program data (AppData) and tool folders (folders whose name starts with a dot, and node_modules) are not searched. You cannot tick every copy of a file: one copy always stays."/>
                 </StackPanel>
                 <TextBlock x:Name="DupesLine" Grid.Row="1" Style="{StaticResource PageLine}" Text="Files saved more than one time. One copy always stays."/>
                 <WrapPanel Grid.Row="2" Margin="0,0,0,12">
