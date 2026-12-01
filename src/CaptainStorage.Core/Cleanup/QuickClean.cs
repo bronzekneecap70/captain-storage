@@ -14,14 +14,14 @@ public sealed record CleanGroup(CleanKind Kind, IReadOnlyList<FoundFile> Files)
     {
         CleanKind.TempFiles => "Temporary Files",
         CleanKind.CrashDumps => "Crash Reports",
-        _ => "Old Installers in Downloads",
+        _ => "Old Installers",
     };
 
     public string Line => Kind switch
     {
         CleanKind.TempFiles => $"Left over by programs, older than {QuickClean.TempAgeDays} days.",
         CleanKind.CrashDumps => "Memory copies saved when a program crashed.",
-        _ => "Setup files for programs you installed.",
+        _ => "Setup packages in your Downloads folder.",
     };
 
     public string Help => Kind switch

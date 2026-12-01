@@ -376,12 +376,12 @@
                                         <CheckBox IsChecked="{Binding IsTicked}" IsEnabled="{Binding HasFiles}" VerticalAlignment="Top"
                                                   Margin="0,4,12,0" ToolTip="{Binding TickHelp}"/>
                                         <StackPanel Grid.Column="1">
-                                            <StackPanel Orientation="Horizontal">
+                                            <WrapPanel>
                                                 <TextBlock Text="{Binding Icon}" FontFamily="Segoe UI Emoji" FontSize="16" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                                 <TextBlock Text="{Binding Title}" FontFamily="{StaticResource TitleFont}" FontSize="21" TextWrapping="Wrap"
                                                            VerticalAlignment="Center"/>
                                                 <ContentControl Style="{StaticResource InfoMark}" Margin="8,2,0,0" VerticalAlignment="Center" ToolTip="{Binding Help}"/>
-                                            </StackPanel>
+                                            </WrapPanel>
                                             <TextBlock Text="{Binding Line}" FontSize="14" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="2" Margin="12,2,0,0" HorizontalAlignment="Right">
