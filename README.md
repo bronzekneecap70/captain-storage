@@ -43,14 +43,17 @@ Hover a tag to see the reason for that file.
 - **You confirm every move.** A window lists every ticked file and the total size first. After the move, a
   window says what was moved and what was not (and why).
 - **No admin rights.** Folders that Windows locks for normal users are skipped and marked **LOCKED**.
-- **Offline by default.** The program goes online for one thing only: to send a bug report or a feature
-  request that you wrote, read and sent. It sends no file names, no user name and no PC name.
+- **Offline by default.** When you switch it Online, the program uses the internet for two things only: to send a
+  bug report or a feature request that you wrote, read and sent, and to check for a newer version. It sends no
+  file names, no user name and no PC name.
 
 ## Settings (the gear next to Online/Offline)
 
 - **Theme:** Same as Windows (start), Dark ("Midnight voyage") or Light ("Calm seas").
 - **Holiday Costumes:** near 8 holidays the Captain and Parrot-byte dress up. Uses only the PC clock.
 - **Report a Bug / Request a Feature:** you see the whole text before you click Send.
+- **Check for Updates:** asks for the newest version. If there is one and you click **Update**, the program downloads
+  it, checks its SHA-256, replaces itself and starts the new version; the old window closes by itself.
 - **Open Logs Folder:** one log file per day, kept 7 days, on this PC only, without file names or user names.
 
 ## Build

@@ -65,6 +65,7 @@ public partial class MainWindow : Window
                 ? CaptainQuotes.Holiday(HolidayCostume.Current)
                 : CaptainQuotes.DrivesPage(DriveList.Items.Count > 0));
             _idle.Start();
+            await StartUpdateChecksAsync();
         };
         Closing += (_, _) =>
         {

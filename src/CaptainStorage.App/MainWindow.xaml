@@ -198,6 +198,14 @@
                                             <TextBlock Text="Request a Feature" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Button>
+                                    <Button x:Name="UpdateMenuButton" Style="{StaticResource GhostButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                            Click="CheckUpdates_Click" Margin="0,0,0,4"
+                                            ToolTip="Ask the Pixel Posse relay for the newest version. Only the request is sent, nothing about your PC. Nothing is downloaded without your yes. Works only when Online.">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#x2B06;" FontFamily="Segoe UI Emoji" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="UpdateMenuText" Text="Check for Updates" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
                                     <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                             Click="OpenLogs_Click"
                                             ToolTip="Open the folder with the log files. A log lists what the program did and every error, for 7 days. It has no file names, user name or PC name, and it stays on this PC.">
