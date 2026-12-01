@@ -59,6 +59,14 @@ public static class CaptainQuotes
         ? "Old downloads, oldest first. Forgotten cargo, most of it. Tick what ye want gone."
         : "Yer Downloads be empty. A clean deck!";
 
+    public const string DupesPage = "Same treasure, buried twice? I compare every byte. One copy always stays.";
+    public const string DupesSearching = "Comparin' every byte. This may take a while, matey...";
+    public const string KeepOneCopy = "Avast! One copy stays. I won't let ye sink every one.";
+
+    public static string DupesFound(int groups, long extra) => groups > 0
+        ? $"Found {groups} file{(groups == 1 ? "" : "s")} with copies. The extras use {Sizes.Spoken(extra)}."
+        : "No copies found. Yer hold be tidy!";
+
     public static string ScanStart(string drive) => $"Hoist the sails! Searching {drive} for treasure...";
 
     public static string ScanDone(long bytes, int safeFiles, long safeBytes) => safeFiles > 0

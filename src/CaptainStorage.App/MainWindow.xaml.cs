@@ -16,7 +16,7 @@ namespace CaptainStorage.App;
 
 public partial class MainWindow : Window
 {
-    private enum Tab { Drives, Clean, Downloads, Files, Folders }
+    private enum Tab { Drives, Clean, Downloads, Files, Dupes, Folders }
 
     private readonly FileRules _rules = new(PcFolders.Read());
     private readonly Dictionary<string, ScanResult> _scans = new(StringComparer.OrdinalIgnoreCase);
@@ -27,6 +27,10 @@ public partial class MainWindow : Window
     private List<FileRow> _rows = new();
     private List<CleanRow> _cleanRows = new();
     private List<FileRow> _downloadRows = new();
+    private List<DuplicateRow> _dupes = new();
+    private bool _dupesSearched;
+    private bool _dupesBusy;
+    private CancellationTokenSource? _dupesCancel;
     private bool _cleanLooked;
     private FolderNode? _folder;
     private Tab _tab = Tab.Drives;
@@ -62,7 +66,11 @@ public partial class MainWindow : Window
                 : CaptainQuotes.DrivesPage(DriveList.Items.Count > 0));
             _idle.Start();
         };
-        Closing += (_, _) => _scanCancel?.Cancel();
+        Closing += (_, _) =>
+        {
+            _scanCancel?.Cancel();
+            _dupesCancel?.Cancel();
+        };
     }
 
     // ---------- The Captain ----------
@@ -88,7 +96,7 @@ public partial class MainWindow : Window
     private void Tab_Checked(object sender, RoutedEventArgs e)
     {
         if (!IsInitialized) return;
-        var tab = sender == CleanTab ? Tab.Clean : sender == DownloadsTab ? Tab.Downloads : sender == FilesTab ? Tab.Files : sender == FoldersTab ? Tab.Folders : Tab.Drives;
+        var tab = sender == CleanTab ? Tab.Clean : sender == DownloadsTab ? Tab.Downloads : sender == DupesTab ? Tab.Dupes : sender == FilesTab ? Tab.Files : sender == FoldersTab ? Tab.Folders : Tab.Drives;
         if (tab == _tab) return;
         if (tab == Tab.Downloads) LoadDownloads();
         ShowTab(tab);
@@ -101,6 +109,7 @@ public partial class MainWindow : Window
         {
             Tab.Clean => CaptainQuotes.CleanPage,
             Tab.Downloads => CaptainQuotes.DownloadsPage(_downloadRows.Count),
+            Tab.Dupes => CaptainQuotes.DupesPage,
             Tab.Files => _scan is null ? CaptainQuotes.FilesEmpty : CaptainQuotes.FilesPage,
             Tab.Folders => _scan is null ? CaptainQuotes.FoldersEmpty : CaptainQuotes.FoldersPage,
             _ => CaptainQuotes.DrivesPage(DriveList.Items.Count > 0),
@@ -111,12 +120,13 @@ public partial class MainWindow : Window
     {
         if (tab != _tab || !IsLoaded) Log.Info("page", tab.ToString());
         _tab = tab;
-        var radio = tab switch { Tab.Clean => CleanTab, Tab.Downloads => DownloadsTab, Tab.Files => FilesTab, Tab.Folders => FoldersTab, _ => DrivesTab };
+        var radio = tab switch { Tab.Clean => CleanTab, Tab.Downloads => DownloadsTab, Tab.Dupes => DupesTab, Tab.Files => FilesTab, Tab.Folders => FoldersTab, _ => DrivesTab };
         if (radio.IsChecked != true) radio.IsChecked = true;
 
         DrivesPanel.Visibility = Vis(tab == Tab.Drives);
         CleanPanel.Visibility = Vis(tab == Tab.Clean);
         DownloadsPanel.Visibility = Vis(tab == Tab.Downloads);
+        DupesPanel.Visibility = Vis(tab == Tab.Dupes);
         FilesPanel.Visibility = Vis(tab == Tab.Files);
         FoldersPanel.Visibility = Vis(tab == Tab.Folders);
 
@@ -137,7 +147,7 @@ public partial class MainWindow : Window
         UpButton.Visibility = Vis(_tab == Tab.Folders && _scan is not null && _folder is not null && _folder != _scan.Tree);
         var onFiles = _tab == Tab.Files && _scan is not null;
         var onClean = _tab == Tab.Clean && _cleanLooked;
-        var onDownloads = _tab == Tab.Downloads;
+        var onDownloads = _tab == Tab.Downloads || (_tab == Tab.Dupes && _dupes.Count > 0);
         UntickButton.Visibility = Vis(onFiles || onDownloads);
         MoveButton.Visibility = Vis(onFiles || onClean || onDownloads);
 
@@ -150,7 +160,8 @@ public partial class MainWindow : Window
             Tab.Clean when _cleanLooked => cleanTicked.Count == 0
                 ? "Tick a group to move it to the Recycle Bin."
                 : $"{cleanTicked.Sum(r => r.Group.Files.Count):N0} files ticked · {Sizes.Text(cleanTicked.Sum(r => r.Group.Size))}",
-            Tab.Downloads or Tab.Files when _tab == Tab.Downloads || _scan is not null => ticked.Count == 0
+            Tab.Dupes when _dupesBusy => "Comparing files. Nothing is changed.",
+            Tab.Downloads or Tab.Files or Tab.Dupes when (_tab == Tab.Files && _scan is not null) || _tab == Tab.Downloads || _dupes.Count > 0 => ticked.Count == 0
                 ? "Tick the files you want to move to the Recycle Bin."
                 : $"{ticked.Count} file{(ticked.Count == 1 ? "" : "s")} ticked · {Sizes.Text(ticked.Sum(r => r.File.Size))}",
             Tab.Folders when _folder is not null => $"{_folder.Path} · {Sizes.Text(_folder.Size)}",
@@ -278,13 +289,18 @@ public partial class MainWindow : Window
     }
 
     /// <summary>The file rows of the page that is open now (Biggest Files or Old Downloads).</summary>
-    private List<FileRow> TickableRows => _tab == Tab.Downloads ? _downloadRows : _rows;
+    private List<FileRow> TickableRows => _tab switch
+    {
+        Tab.Downloads => _downloadRows,
+        Tab.Dupes => _dupes.SelectMany(d => d.Rows).ToList(),
+        _ => _rows,
+    };
 
     private void Untick_Click(object sender, RoutedEventArgs e)
     {
-        if (_tab == Tab.Downloads)
+        if (_tab is Tab.Downloads or Tab.Dupes)
         {
-            foreach (var row in _downloadRows) row.IsTicked = false;
+            foreach (var row in TickableRows) row.IsTicked = false;
             return;
         }
         foreach (var row in _rows) row.IsTicked = false;
@@ -340,6 +356,7 @@ public partial class MainWindow : Window
         foreach (var scan in _scans.Values) scan.Forget(moved.Concat(gone).Select(r => r.File));
         if (_scan is not null) ShowResult(_scan);
         if (_tab == Tab.Downloads) LoadDownloads();
+        if (_tab == Tab.Dupes) ForgetDuplicates(moved.Concat(gone).Select(r => r.File.Path));
         LoadDrives();
 
         var message = moved.Count == 0
@@ -486,6 +503,119 @@ public partial class MainWindow : Window
         DownloadsLine.Text = shown.Count == 0
             ? "Old downloads are often forgotten."
             : $"{shown.Count} file{(shown.Count == 1 ? "" : "s")}, {Sizes.Text(total)} together. Oldest first.";
+        RefreshFooter();
+    }
+
+    // ---------- Duplicate Files ----------
+
+    private async void DupesFind_Click(object sender, RoutedEventArgs e) => await FindDuplicatesAsync();
+
+    private async Task FindDuplicatesAsync()
+    {
+        if (_dupesBusy) return;
+        _dupesBusy = true;
+        _dupesCancel = new CancellationTokenSource();
+        DupesFindButton.IsEnabled = false;
+        DupesStopButton.Visibility = Visibility.Visible;
+        DupesTickButton.Visibility = Visibility.Collapsed;
+        DupesProgress.Text = "Listing files...";
+        RefreshFooter();
+        Say(CaptainQuotes.DupesSearching, parrotMayTalk: false);
+
+        var folders = PcFolders.Read();
+        var appData = System.IO.Path.Combine(folders.UserProfile, "AppData");
+        var progress = new Progress<DuplicateProgress>(p => DupesProgress.Text = p.ToCompare == 0
+            ? $"Listing files... {p.FilesListed:N0}"
+            : $"Comparing... {p.Compared:N0} of {p.ToCompare:N0} files");
+        var cancel = _dupesCancel.Token;
+        var started = DateTime.Now;
+        IReadOnlyList<DuplicateGroup> groups = Array.Empty<DuplicateGroup>();
+        var stopped = false;
+        try
+        {
+            groups = await Task.Run(() => new DuplicateFinder().Find(folders.UserProfile,
+                f => PathText.IsAtOrUnder(f, appData) || PathText.IsAtOrUnder(f, folders.LocalAppData) || PathText.IsAtOrUnder(f, folders.RoamingAppData),
+                progress, cancel));
+        }
+        catch (OperationCanceledException) { stopped = true; }
+        finally
+        {
+            _dupesBusy = false;
+            DupesFindButton.IsEnabled = true;
+            DupesStopButton.Visibility = Visibility.Collapsed;
+        }
+
+        _dupesSearched = true;
+        DupesFindButton.Content = "Search Again";
+        Log.Info("dupes", stopped ? "Stopped" : $"{groups.Count} groups, {Sizes.Text(groups.Sum(g => g.Extra))} extra, {(DateTime.Now - started).TotalSeconds:N0} s");
+        if (stopped)
+        {
+            DupesProgress.Text = "Search stopped.";
+            Say(CaptainQuotes.ScanStopped);
+            RefreshFooter();
+            return;
+        }
+        ShowDuplicates(groups);
+        DupesProgress.Text = "";
+        Say(CaptainQuotes.DupesFound(groups.Count, groups.Sum(g => g.Extra)));
+    }
+
+    private void DupesStop_Click(object sender, RoutedEventArgs e) => _dupesCancel?.Cancel();
+
+    private void ShowDuplicates(IEnumerable<DuplicateGroup> groups)
+    {
+        _dupes = groups.Select(g => new DuplicateRow(g, g.Copies.Select(f => new FileRow(f, _rules.Judge(f))).ToList())).ToList();
+        foreach (var dupe in _dupes)
+            foreach (var row in dupe.Rows)
+                row.PropertyChanged += (_, _) => KeepOneCopy(dupe, row);
+        DupesList.ItemsSource = _dupes;
+        RefreshDupes();
+    }
+
+    /// <summary>One copy of every file always stays: the last unticked copy cannot be ticked.</summary>
+    private void KeepOneCopy(DuplicateRow dupe, FileRow changed)
+    {
+        if (changed.IsTicked && dupe.Rows.All(r => r.IsTicked))
+        {
+            changed.IsTicked = false;
+            Say(CaptainQuotes.KeepOneCopy);
+            return;
+        }
+        RefreshFooter();
+    }
+
+    private void DupesTick_Click(object sender, RoutedEventArgs e)
+    {
+        var count = 0;
+        long bytes = 0;
+        foreach (var dupe in _dupes)
+            foreach (var row in dupe.Rows.Skip(1).Where(r => r.CanMove))
+            {
+                if (!row.IsTicked) { count++; bytes += row.File.Size; }
+                row.IsTicked = true;
+            }
+        if (count > 0) Say($"Ticked {count} extra cop{(count == 1 ? "y" : "ies")}: {Sizes.Spoken(bytes)}. The oldest copy stays. Check the list first, matey.");
+    }
+
+    /// <summary>Takes moved files out of the list; a file with only one copy left is no duplicate any more.</summary>
+    private void ForgetDuplicates(IEnumerable<string> paths)
+    {
+        var gone = paths.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        ShowDuplicates(_dupes
+            .Select(d => d.Group.Copies.Where(c => !gone.Contains(c.Path)).ToList())
+            .Where(c => c.Count > 1)
+            .Select(c => new DuplicateGroup(c)));
+    }
+
+    private void RefreshDupes()
+    {
+        DupesScroll.Visibility = Vis(_dupes.Count > 0);
+        DupesEmpty.Visibility = Vis(_dupesSearched && _dupes.Count == 0);
+        DupesTickButton.Visibility = Vis(_dupes.Count > 0);
+        var extra = _dupes.Sum(d => d.Group.Extra);
+        DupesLine.Text = _dupes.Count == 0
+            ? "Files saved more than one time. One copy always stays."
+            : $"{_dupes.Count} file{(_dupes.Count == 1 ? "" : "s")} with copies. The extra copies use {Sizes.Text(extra)}.";
         RefreshFooter();
     }
 
@@ -737,8 +867,10 @@ public partial class MainWindow : Window
         FooterNote.Visibility = Vis(!tall);
         SidebarWrap.Visibility = Vis(tall);
         SidebarDock.Visibility = Vis(!tall);
-        TabList.Orientation = tall ? Orientation.Horizontal : Orientation.Vertical;
-        foreach (var tab in new[] { DrivesTab, CleanTab, DownloadsTab, FilesTab, FoldersTab })
+        // Sidebar: one tab per line, as wide as the sidebar. Top bar: tabs side by side, wrapping when the window is narrow.
+        if (tall) TabList.ClearValue(WrapPanel.ItemWidthProperty);
+        else TabList.SetBinding(WrapPanel.ItemWidthProperty, new System.Windows.Data.Binding(nameof(ActualWidth)) { Source = SidebarDock });
+        foreach (var tab in new[] { DrivesTab, CleanTab, DownloadsTab, FilesTab, DupesTab, FoldersTab })
             tab.Margin = tall ? new Thickness(0, 0, 8, 6) : new Thickness(0, 0, 0, 6);
         LogoBlock.Width = tall ? 210 : double.NaN;
 

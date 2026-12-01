@@ -212,7 +212,7 @@
                     </StackPanel>
 
                     <!-- Tabs -->
-                    <StackPanel x:Name="TabList" DockPanel.Dock="Top" Margin="0,28,0,0">
+                    <WrapPanel x:Name="TabList" DockPanel.Dock="Top" Margin="0,28,0,0">
                         <RadioButton x:Name="DrivesTab" Style="{StaticResource TabButton}" GroupName="Tabs" IsChecked="True" Margin="0,0,0,6"
                                      Checked="Tab_Checked" ToolTip="How full each drive is. Pick a drive to scan.">
                             <TextBlock Text="&#x1F4BD;  Drive Space" TextWrapping="Wrap"
@@ -233,12 +233,17 @@
                             <TextBlock Text="&#x1F4E6;  Biggest Files" TextWrapping="Wrap"
                                        Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
                         </RadioButton>
+                        <RadioButton x:Name="DupesTab" Style="{StaticResource TabButton}" GroupName="Tabs" Margin="0,0,0,6"
+                                     Checked="Tab_Checked" ToolTip="Files that are saved more than one time in your user folder.">
+                            <TextBlock Text="&#x1F46F;  Duplicate Files" TextWrapping="Wrap"
+                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                        </RadioButton>
                         <RadioButton x:Name="FoldersTab" Style="{StaticResource TabButton}" GroupName="Tabs"
                                      Checked="Tab_Checked" ToolTip="Which folders use the most space. Click a folder to look inside.">
                             <TextBlock Text="&#x1F5C2;  Biggest Folders" TextWrapping="Wrap"
                                        Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
                         </RadioButton>
-                    </StackPanel>
+                    </WrapPanel>
 
                     <StackPanel x:Name="SidebarFooter" DockPanel.Dock="Bottom">
                         <TextBlock x:Name="FooterNote" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedBrush}"
@@ -504,6 +509,52 @@
                         <WrapPanel>
                             <Button Style="{StaticResource PrimaryButton}" Content="Go to Drive Space" Click="GoToDrives_Click"/>
                         </WrapPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- ================= Duplicate Files ================= -->
+            <Grid x:Name="DupesPanel" Grid.Row="0" Margin="32,24,16,0" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Duplicate Files" Style="{StaticResource PageTitle}"/>
+                    <ContentControl Style="{StaticResource InfoMark}" Margin="10,8,0,0"
+                                    ToolTip="Captain Storage compares the content of the files in your user folder (Documents, Downloads, Pictures, Videos, Desktop and so on). Only files of 1 MB or more are compared. Two files count as copies only when every byte is the same, so a different name does not matter. Program data (AppData) is not searched. You cannot tick every copy of a file: one copy always stays."/>
+                </StackPanel>
+                <TextBlock x:Name="DupesLine" Grid.Row="1" Style="{StaticResource PageLine}" Text="Files saved more than one time. One copy always stays."/>
+                <WrapPanel Grid.Row="2" Margin="0,0,0,12">
+                    <Button x:Name="DupesFindButton" Style="{StaticResource PrimaryButton}" Content="Find Duplicates" Click="DupesFind_Click" Margin="0,0,10,8"
+                            ToolTip="Read and compare the files in your user folder. Nothing is changed."/>
+                    <Button x:Name="DupesStopButton" Style="{StaticResource GhostButton}" Content="Stop" Click="DupesStop_Click" Margin="0,0,10,8"
+                            Visibility="Collapsed" ToolTip="Stop the search and show what was found so far."/>
+                    <Button x:Name="DupesTickButton" Style="{StaticResource GhostButton}" Content="Tick All Extra Copies" Click="DupesTick_Click" Margin="0,0,10,8"
+                            Visibility="Collapsed" ToolTip="Ticks every copy except the oldest one of each file. Check the list before you move them."/>
+                    <TextBlock x:Name="DupesProgress" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                </WrapPanel>
+                <ScrollViewer x:Name="DupesScroll" Grid.Row="3" VerticalScrollBarVisibility="Auto" Padding="0,0,8,0" Visibility="Collapsed">
+                    <ItemsControl x:Name="DupesList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,0,0,14">
+                                    <TextBlock Text="{Binding Header}" FontFamily="{StaticResource TitleFont}" FontSize="20" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding SubHeader}" FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                    <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource FileRowTemplate}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <Border x:Name="DupesEmpty" Grid.Row="3" Style="{StaticResource Card}" VerticalAlignment="Top" HorizontalAlignment="Left"
+                        MaxWidth="520" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="No copies found." FontFamily="{StaticResource TitleFont}" FontSize="24" TextWrapping="Wrap"/>
+                        <TextBlock Text="Every file of 1 MB or more in your user folder is saved only one time." Foreground="{DynamicResource MutedBrush}"
+                                   TextWrapping="Wrap" Margin="0,4,0,0"/>
                     </StackPanel>
                 </Border>
             </Grid>

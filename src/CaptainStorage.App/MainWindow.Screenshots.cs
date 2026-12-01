@@ -55,6 +55,13 @@ public partial class MainWindow
         Save(Path.Combine(folder, "0-window-dark-scanning.png"));
         await scan;
         await LookForJunkAsync(talk: false);
+        ShowTab(Tab.Dupes);
+        var dupes = FindDuplicatesAsync();
+        await Task.Delay(1500);
+        Save(Path.Combine(folder, "0-window-dark-dupes-searching.png"));
+        if (await Task.WhenAny(dupes, Task.Delay(TimeSpan.FromMinutes(2))) != dupes) _dupesCancel?.Cancel();
+        await dupes;
+        foreach (var dupe in _dupes.Take(3)) dupe.Rows[^1].IsTicked = true;
 
         // A few ticked files show the ticked look and fill the confirmation list.
         foreach (var row in _rows.Where(r => r.CanMove).Take(3)) row.IsTicked = true;
@@ -67,6 +74,7 @@ public partial class MainWindow
             ("clean", () => ShowTab(Tab.Clean), CaptainQuotes.CleanPage),
             ("downloads", () => { AgeAll.IsChecked = true; LoadDownloads(); ShowTab(Tab.Downloads); }, CaptainQuotes.DownloadsPage(1)),
             ("files", () => ShowTab(Tab.Files), CaptainQuotes.FilesPage),
+            ("dupes", () => ShowTab(Tab.Dupes), CaptainQuotes.DupesPage),
             ("folders", () => ShowTab(Tab.Folders), CaptainQuotes.FoldersPage),
         };
         foreach (var theme in new[] { ThemeChoice.Dark, ThemeChoice.Light })

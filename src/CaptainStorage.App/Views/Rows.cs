@@ -178,3 +178,18 @@ public sealed class CleanRow : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 }
+
+/// <summary>One set of copies on the Duplicate Files page.</summary>
+public sealed class DuplicateRow
+{
+    public DuplicateRow(DuplicateGroup group, IReadOnlyList<FileRow> rows)
+    {
+        Group = group;
+        Rows = rows;
+    }
+
+    public DuplicateGroup Group { get; }
+    public IReadOnlyList<FileRow> Rows { get; }
+    public string Header => $"{Rows.Count} copies of {Rows[0].Name}";
+    public string SubHeader => $"{Sizes.Text(Group.Size)} each · {Sizes.Text(Group.Size * (Rows.Count - 1))} in extra copies · oldest first";
+}
