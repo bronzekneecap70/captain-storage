@@ -48,6 +48,13 @@ public static class CaptainQuotes
     public const string FoldersEmpty = "No map yet! Scan a drive first, and I'll show where the space goes.";
     public const string FoldersPage = "Every folder, biggest first. Click one to sail inside.";
 
+    public const string CleanPage = "Quick Clean finds the junk no sailor needs. Tick a group, then Move to Recycle Bin.";
+    public const string CleanLooking = "Searchin' the bilge for junk...";
+
+    public static string CleanFound(long bytes) => bytes > 0
+        ? $"Found {Sizes.Spoken(bytes)} of junk. Tick what ye want gone."
+        : "Shipshape! No junk to clean right now.";
+
     public static string ScanStart(string drive) => $"Hoist the sails! Searching {drive} for treasure...";
 
     public static string ScanDone(long bytes, int safeFiles, long safeBytes) => safeFiles > 0

@@ -20,6 +20,7 @@ public static class RecycleBin
     private const ushort FOF_SILENT = 0x0004;
     private const ushort FOF_NOCONFIRMATION = 0x0010;
     private const ushort FOF_ALLOWUNDO = 0x0040;
+    private const ushort FOF_NOERRORUI = 0x0400;
     private const ushort FOF_WANTNUKEWARNING = 0x4000;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -71,6 +72,62 @@ public static class RecycleBin
         if (code == 0 && !File.Exists(path)) return new MoveResult(path, size, MoveProblem.None);
         // 0x20 = ERROR_SHARING_VIOLATION, 0x21 = ERROR_LOCK_VIOLATION, 0x05 = access denied: the file is open or locked.
         return new MoveResult(path, size, code is 0x20 or 0x21 or 0x05 or 0x78 ? MoveProblem.InUse : MoveProblem.Failed);
+    }
+
+    /// <summary>
+    /// Moves many small files (Quick Clean) in batches, which is much faster than one by one. Files that a batch
+    /// leaves behind (open in a program) are tried one more time on their own, so one locked file does not stop
+    /// the others. Windows shows no error windows here; the result says what was not moved.
+    /// </summary>
+    public static List<MoveResult> MoveMany(IntPtr owner, IReadOnlyList<(string Path, long Size)> files)
+    {
+        var results = new List<MoveResult>();
+        var ready = new List<(string Path, long Size)>();
+        foreach (var f in files)
+        {
+            if (!File.Exists(f.Path)) results.Add(new MoveResult(f.Path, f.Size, MoveProblem.Gone));
+            else if (!HasRecycleBin(f.Path) || BinSettings(f.Path).DeletesAtOnce) results.Add(new MoveResult(f.Path, f.Size, MoveProblem.NoRecycleBin));
+            else ready.Add(f);
+        }
+
+        const int batch = 100;
+        var left = new List<(string Path, long Size)>();
+        for (var i = 0; i < ready.Count; i += batch)
+        {
+            var part = ready.Skip(i).Take(batch).ToList();
+            var aborted = Run(owner, part.Select(p => p.Path));
+            foreach (var f in part)
+            {
+                if (!File.Exists(f.Path)) results.Add(new MoveResult(f.Path, f.Size, MoveProblem.None));
+                else if (aborted) results.Add(new MoveResult(f.Path, f.Size, MoveProblem.Refused));
+                else left.Add(f);
+            }
+            if (aborted)
+            {
+                foreach (var f in ready.Skip(i + batch)) results.Add(new MoveResult(f.Path, f.Size, MoveProblem.Refused));
+                return results;
+            }
+        }
+        foreach (var f in left)
+        {
+            Run(owner, new[] { f.Path });
+            results.Add(new MoveResult(f.Path, f.Size, File.Exists(f.Path) ? MoveProblem.InUse : MoveProblem.None));
+        }
+        return results;
+    }
+
+    /// <summary>One Windows "delete to Recycle Bin" call for a list of files. True when the user cancelled.</summary>
+    private static bool Run(IntPtr owner, IEnumerable<string> paths)
+    {
+        var op = new SHFILEOPSTRUCT
+        {
+            hwnd = owner,
+            wFunc = FO_DELETE,
+            pFrom = string.Join("\0", paths) + "\0\0",
+            fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING,
+        };
+        SHFileOperation(ref op);
+        return op.fAnyOperationsAborted;
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]

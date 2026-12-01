@@ -126,3 +126,50 @@ public sealed class FolderRow
     public GridLength UsedWidth => new(Math.Max(0.0001, Share), GridUnitType.Star);
     public GridLength RestWidth => new(Math.Max(0.0001, 1 - Share), GridUnitType.Star);
 }
+
+/// <summary>One group card on the Quick Clean page (for example all old temporary files).</summary>
+public sealed class CleanRow : INotifyPropertyChanged
+{
+    private bool _isTicked;
+
+    public CleanRow(CleanGroup group)
+    {
+        Group = group;
+        _isTicked = group.Files.Count > 0;
+    }
+
+    public CleanGroup Group { get; }
+    public string Title => Group.Title;
+    public string Line => Group.Line;
+    public string Help => Group.Help;
+    public bool HasFiles => Group.Files.Count > 0;
+    public string Icon => Group.Kind switch
+    {
+        CleanKind.TempFiles => "\U0001F9F9",
+        CleanKind.CrashDumps => "\U0001F4A5",
+        _ => "\U0001F4E5",
+    };
+
+    public string SizeText => HasFiles ? Sizes.Text(Group.Size) : "Nothing found";
+
+    public string CountText => HasFiles
+        ? $"{Group.Files.Count.ToString("N0", CultureInfo.CurrentCulture)} file{(Group.Files.Count == 1 ? "" : "s")}"
+        : "";
+
+    public string TickHelp => HasFiles
+        ? "Tick to move these files to the Recycle Bin. Nothing moves until you click Move to Recycle Bin."
+        : "There is nothing in this group right now.";
+
+    public bool IsTicked
+    {
+        get => _isTicked;
+        set
+        {
+            if (_isTicked == value || (value && !HasFiles)) return;
+            _isTicked = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsTicked)));
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+}

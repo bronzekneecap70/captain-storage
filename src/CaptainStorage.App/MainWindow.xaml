@@ -211,11 +211,16 @@
                         </Popup>
                     </StackPanel>
 
-                    <!-- Three tabs -->
+                    <!-- Tabs -->
                     <StackPanel x:Name="TabList" DockPanel.Dock="Top" Margin="0,28,0,0">
                         <RadioButton x:Name="DrivesTab" Style="{StaticResource TabButton}" GroupName="Tabs" IsChecked="True" Margin="0,0,0,6"
                                      Checked="Tab_Checked" ToolTip="How full each drive is. Pick a drive to scan.">
                             <TextBlock Text="&#x1F4BD;  Drive Space" TextWrapping="Wrap"
+                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                        </RadioButton>
+                        <RadioButton x:Name="CleanTab" Style="{StaticResource TabButton}" GroupName="Tabs" Margin="0,0,0,6"
+                                     Checked="Tab_Checked" ToolTip="Leftovers that are safe to remove: old temporary files, crash reports and installers. No drive scan needed.">
+                            <TextBlock Text="&#x1F9F9;  Quick Clean" TextWrapping="Wrap"
                                        Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
                         </RadioButton>
                         <RadioButton x:Name="FilesTab" Style="{StaticResource TabButton}" GroupName="Tabs" Margin="0,0,0,6"
@@ -337,6 +342,57 @@
                     </ItemsControl>
                     <TextBlock x:Name="NoDrivesText" Visibility="Collapsed" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
                                Text="Captain Storage found no internal drives."/>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ================= Quick Clean ================= -->
+            <ScrollViewer x:Name="CleanPanel" Grid.Row="0" VerticalScrollBarVisibility="Auto" Padding="32,24,16,12" Visibility="Collapsed">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Quick Clean" Style="{StaticResource PageTitle}"/>
+                        <ContentControl Style="{StaticResource InfoMark}" Margin="10,8,0,0"
+                                        ToolTip="Quick Clean looks only in a few places where programs leave junk: your Temp folder, the crash report folder and installer packages in Downloads. Files that are in use, linked or only in the cloud are left alone. Everything goes to the Recycle Bin, so you can get it back."/>
+                    </StackPanel>
+                    <TextBlock x:Name="CleanLine" Text="Junk that is safe to move to the Recycle Bin." Style="{StaticResource PageLine}"/>
+                    <WrapPanel Margin="0,0,0,14">
+                        <Button x:Name="CleanLookButton" Style="{StaticResource PrimaryButton}" Content="Look for Junk" Click="CleanLook_Click"
+                                Margin="0,0,10,0" ToolTip="Read the junk folders. Nothing is changed."/>
+                    </WrapPanel>
+                    <ItemsControl x:Name="CleanList">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource Card}" Width="400" Margin="0,0,14,14">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox IsChecked="{Binding IsTicked}" IsEnabled="{Binding HasFiles}" VerticalAlignment="Top"
+                                                  Margin="0,4,12,0" ToolTip="{Binding TickHelp}"/>
+                                        <StackPanel Grid.Column="1">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Icon}" FontFamily="Segoe UI Emoji" FontSize="16" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                <TextBlock Text="{Binding Title}" FontFamily="{StaticResource TitleFont}" FontSize="21" TextWrapping="Wrap"
+                                                           VerticalAlignment="Center"/>
+                                                <ContentControl Style="{StaticResource InfoMark}" Margin="8,2,0,0" VerticalAlignment="Center" ToolTip="{Binding Help}"/>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Line}" FontSize="14" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Margin="12,2,0,0" HorizontalAlignment="Right">
+                                            <TextBlock Text="{Binding SizeText}" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Right" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding CountText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </StackPanel>
             </ScrollViewer>
 

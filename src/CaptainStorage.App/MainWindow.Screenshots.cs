@@ -54,6 +54,7 @@ public partial class MainWindow
         await Task.Delay(1500);
         Save(Path.Combine(folder, "0-window-dark-scanning.png"));
         await scan;
+        await LookForJunkAsync(talk: false);
 
         // A few ticked files show the ticked look and fill the confirmation list.
         foreach (var row in _rows.Where(r => r.CanMove).Take(3)) row.IsTicked = true;
@@ -63,6 +64,7 @@ public partial class MainWindow
         var pages = new (string Name, Action Show, string Line)[]
         {
             ("drives", () => ShowTab(Tab.Drives), CaptainQuotes.DrivesPage(true)),
+            ("clean", () => ShowTab(Tab.Clean), CaptainQuotes.CleanPage),
             ("files", () => ShowTab(Tab.Files), CaptainQuotes.FilesPage),
             ("folders", () => ShowTab(Tab.Folders), CaptainQuotes.FoldersPage),
         };

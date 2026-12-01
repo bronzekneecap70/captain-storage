@@ -17,6 +17,7 @@ Your guide is **Captain Gigabeard**, a pixel-art pirate, with his parrot **Parro
 | Tab | What you see |
 |---|---|
 | **Drive Space** | Every internal drive with a used/free bar. Click **Scan This Drive** to read the size of every file on it. |
+| **Quick Clean** | Junk that is safe to remove, with no drive scan: temporary files older than 2 days, crash reports, and installer packages (.msi, .msix, .appx) in Downloads. Tick a group and click **Move to Recycle Bin**. |
 | **Biggest Files** | The 500 biggest files on the scanned drive, each with a tag: **SAFE TO DELETE**, **CHECK FIRST** or **KEEP**. Tick files and click **Move to Recycle Bin**. |
 | **Biggest Folders** | Every folder with its size, biggest first. Click a folder to look inside. |
 

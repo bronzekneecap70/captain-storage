@@ -16,7 +16,7 @@ namespace CaptainStorage.App;
 
 public partial class MainWindow : Window
 {
-    private enum Tab { Drives, Files, Folders }
+    private enum Tab { Drives, Clean, Files, Folders }
 
     private readonly FileRules _rules = new(PcFolders.Read());
     private readonly Dictionary<string, ScanResult> _scans = new(StringComparer.OrdinalIgnoreCase);
@@ -25,6 +25,8 @@ public partial class MainWindow : Window
     private ScanResult? _scan;
     private CancellationTokenSource? _scanCancel;
     private List<FileRow> _rows = new();
+    private List<CleanRow> _cleanRows = new();
+    private bool _cleanLooked;
     private FolderNode? _folder;
     private Tab _tab = Tab.Drives;
     private DateTime _lastSaid = DateTime.Now;
@@ -85,11 +87,17 @@ public partial class MainWindow : Window
     private void Tab_Checked(object sender, RoutedEventArgs e)
     {
         if (!IsInitialized) return;
-        var tab = sender == FilesTab ? Tab.Files : sender == FoldersTab ? Tab.Folders : Tab.Drives;
+        var tab = sender == CleanTab ? Tab.Clean : sender == FilesTab ? Tab.Files : sender == FoldersTab ? Tab.Folders : Tab.Drives;
         if (tab == _tab) return;
         ShowTab(tab);
+        if (tab == Tab.Clean && !_cleanLooked)
+        {
+            _ = LookForJunkAsync(talk: true);
+            return;
+        }
         Say(tab switch
         {
+            Tab.Clean => CaptainQuotes.CleanPage,
             Tab.Files => _scan is null ? CaptainQuotes.FilesEmpty : CaptainQuotes.FilesPage,
             Tab.Folders => _scan is null ? CaptainQuotes.FoldersEmpty : CaptainQuotes.FoldersPage,
             _ => CaptainQuotes.DrivesPage(DriveList.Items.Count > 0),
@@ -100,10 +108,11 @@ public partial class MainWindow : Window
     {
         if (tab != _tab || !IsLoaded) Log.Info("page", tab.ToString());
         _tab = tab;
-        var radio = tab switch { Tab.Files => FilesTab, Tab.Folders => FoldersTab, _ => DrivesTab };
+        var radio = tab switch { Tab.Clean => CleanTab, Tab.Files => FilesTab, Tab.Folders => FoldersTab, _ => DrivesTab };
         if (radio.IsChecked != true) radio.IsChecked = true;
 
         DrivesPanel.Visibility = Vis(tab == Tab.Drives);
+        CleanPanel.Visibility = Vis(tab == Tab.Clean);
         FilesPanel.Visibility = Vis(tab == Tab.Files);
         FoldersPanel.Visibility = Vis(tab == Tab.Folders);
 
@@ -123,12 +132,19 @@ public partial class MainWindow : Window
     {
         UpButton.Visibility = Vis(_tab == Tab.Folders && _scan is not null && _folder is not null && _folder != _scan.Tree);
         var onFiles = _tab == Tab.Files && _scan is not null;
-        UntickButton.Visibility = MoveButton.Visibility = Vis(onFiles);
+        var onClean = _tab == Tab.Clean && _cleanLooked;
+        UntickButton.Visibility = Vis(onFiles);
+        MoveButton.Visibility = Vis(onFiles || onClean);
 
         var ticked = _rows.Where(r => r.IsTicked).ToList();
-        UntickButton.IsEnabled = MoveButton.IsEnabled = ticked.Count > 0;
+        var cleanTicked = _cleanRows.Where(r => r.IsTicked).ToList();
+        UntickButton.IsEnabled = ticked.Count > 0;
+        MoveButton.IsEnabled = onClean ? cleanTicked.Count > 0 : ticked.Count > 0;
         StatusText.Text = _tab switch
         {
+            Tab.Clean when _cleanLooked => cleanTicked.Count == 0
+                ? "Tick a group to move it to the Recycle Bin."
+                : $"{cleanTicked.Sum(r => r.Group.Files.Count):N0} files ticked · {Sizes.Text(cleanTicked.Sum(r => r.Group.Size))}",
             Tab.Files when _scan is not null => ticked.Count == 0
                 ? "Tick the files you want to move to the Recycle Bin."
                 : $"{ticked.Count} file{(ticked.Count == 1 ? "" : "s")} ticked · {Sizes.Text(ticked.Sum(r => r.File.Size))}",
@@ -268,6 +284,11 @@ public partial class MainWindow : Window
 
     private void Move_Click(object sender, RoutedEventArgs e)
     {
+        if (_tab == Tab.Clean)
+        {
+            CleanMove();
+            return;
+        }
         var ticked = _rows.Where(r => r.IsTicked).ToList();
         if (ticked.Count == 0 || _scan is null)
         {
@@ -316,6 +337,88 @@ public partial class MainWindow : Window
         if (problems.Count > 0) message += $"\n\nNot moved ({problems.Count}):";
         CaptainDialog.Show(this, moved.Count == 0 ? "Nothing moved." : "Done.", message, problems.Count > 0 ? problems : null);
         Say(moved.Count > 0 ? CaptainQuotes.Moved(moved.Count, freed) : CaptainQuotes.NothingMoved);
+    }
+
+    // ---------- Quick Clean ----------
+
+    private void CleanLook_Click(object sender, RoutedEventArgs e) => _ = LookForJunkAsync(talk: true);
+
+    private async Task LookForJunkAsync(bool talk)
+    {
+        CleanLookButton.IsEnabled = false;
+        if (talk) Say(CaptainQuotes.CleanLooking, parrotMayTalk: false);
+        IReadOnlyList<CleanGroup> groups;
+        try
+        {
+            var folders = PcFolders.Read();
+            var now = DateTime.Now;
+            groups = await Task.Run(() => QuickClean.Find(folders, now));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Info("clean", "Look failed: " + ex.GetType().Name);
+            groups = Array.Empty<CleanGroup>();
+        }
+        finally { CleanLookButton.IsEnabled = true; }
+
+        _cleanLooked = true;
+        _cleanRows = groups.Select(g => new CleanRow(g)).ToList();
+        foreach (var row in _cleanRows) row.PropertyChanged += (_, _) => RefreshFooter();
+        CleanList.ItemsSource = _cleanRows;
+        CleanLookButton.Content = "Look Again";
+        var total = groups.Sum(g => g.Size);
+        CleanLine.Text = total > 0 ? $"Found {Sizes.Text(total)} of junk. Tick what you want gone." : "No junk found right now.";
+        Log.Info("clean", string.Join(", ", groups.Select(g => $"{g.Kind}: {g.Files.Count} files, {Sizes.Text(g.Size)}")));
+        RefreshFooter();
+        if (talk && _tab == Tab.Clean) Say(CaptainQuotes.CleanFound(total));
+    }
+
+    private void CleanMove()
+    {
+        var ticked = _cleanRows.Where(r => r.IsTicked).ToList();
+        if (ticked.Count == 0)
+        {
+            Say(CaptainQuotes.NothingTicked);
+            return;
+        }
+        var files = ticked.SelectMany(r => r.Group.Files).ToList();
+        var total = files.Sum(f => f.Size);
+        var confirmed = CaptainDialog.Confirm(this,
+            $"Move {files.Count:N0} file{(files.Count == 1 ? "" : "s")} to the Recycle Bin?",
+            $"Together: {Sizes.Text(total)}. You can get them back from the Recycle Bin until you empty it.",
+            ticked.Select(r => (r.Title, $"{r.SizeText} · {r.CountText}")).ToList(),
+            "Move to Recycle Bin");
+        if (!confirmed)
+        {
+            Say(CaptainQuotes.NothingMoved, parrotMayTalk: false);
+            return;
+        }
+
+        List<MoveResult> results;
+        Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+        try { results = RecycleBin.MoveMany(new WindowInteropHelper(this).Handle, files.Select(f => (f.Path, f.Size)).ToList()); }
+        finally { Mouse.OverrideCursor = null; }
+
+        var moved = results.Where(r => r.Problem == MoveProblem.None).ToList();
+        var freed = moved.Sum(r => r.Size);
+        var problems = results.Where(r => r.Problem is not (MoveProblem.None or MoveProblem.Gone))
+            .GroupBy(r => r.Problem).ToList();
+        Log.Info("clean", $"Moved {moved.Count} of {files.Count} files to the Recycle Bin, {Sizes.Text(freed)}; " +
+                          string.Join(", ", problems.Select(g => $"{g.Key}: {g.Count()}")));
+
+        var message = moved.Count == 0
+            ? "Nothing was moved. Your files are where they were."
+            : $"{moved.Count:N0} file{(moved.Count == 1 ? " is" : "s are")} in the Recycle Bin now. You freed {Sizes.Text(freed)}.\n\n" +
+              "To get a file back: open the Recycle Bin on your desktop, right-click the file, and click Restore.";
+        var lines = problems.Select(g => ($"{g.Count():N0} file{(g.Count() == 1 ? "" : "s")}", RecycleBin.Explain(g.Key))).ToList();
+        if (lines.Count > 0) message += "\n\nNot moved:";
+        CaptainDialog.Show(this, moved.Count == 0 ? "Nothing moved." : "Done.", message, lines.Count > 0 ? lines : null);
+        Say(moved.Count > 0 ? CaptainQuotes.Moved(moved.Count, freed) : CaptainQuotes.NothingMoved);
+        var movedPaths = moved.Select(r => r.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var scan in _scans.Values) scan.Forget(files.Where(f => movedPaths.Contains(f.Path)));
+        if (_scan is not null) ShowResult(_scan);
+        LoadDrives();
+        _ = LookForJunkAsync(talk: false);
     }
 
     // ---------- Biggest Folders ----------
@@ -567,7 +670,7 @@ public partial class MainWindow : Window
         SidebarWrap.Visibility = Vis(tall);
         SidebarDock.Visibility = Vis(!tall);
         TabList.Orientation = tall ? Orientation.Horizontal : Orientation.Vertical;
-        foreach (var tab in new[] { DrivesTab, FilesTab, FoldersTab })
+        foreach (var tab in new[] { DrivesTab, CleanTab, FilesTab, FoldersTab })
             tab.Margin = tall ? new Thickness(0, 0, 8, 6) : new Thickness(0, 0, 0, 6);
         LogoBlock.Width = tall ? 210 : double.NaN;
 
