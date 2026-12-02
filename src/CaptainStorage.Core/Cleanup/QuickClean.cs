@@ -60,7 +60,8 @@ public static class QuickClean
         var groups = new List<CleanGroup>
         {
             new(CleanKind.TempFiles, Files(folders.Temp, recurse: true, cancel,
-                f => now - f.LastWrite >= TimeSpan.FromDays(TempAgeDays) && !Same(f.Path, folders.ThisProgram))),
+                f => now - f.LastWrite >= TimeSpan.FromDays(TempAgeDays) && !Same(f.Path, folders.ThisProgram)
+                     && !InDotNetFolder(f.Path, folders.Temp))),
             new(CleanKind.CrashDumps, Files(Join(folders.LocalAppData, "CrashDumps"), recurse: false, cancel,
                 f => DumpTypes.Contains(PathText.Extension(f.Path)))),
             new(CleanKind.OldInstallers, Files(folders.Downloads, recurse: false, cancel,
@@ -70,6 +71,17 @@ public static class QuickClean
     }
 
     private static bool Same(string a, string b) => b.Length > 0 && PathText.Same(a, b);
+
+    /// <summary>
+    /// Temp\.net holds the unpacked parts of single-file .NET programs (this one too). A running program may still
+    /// need them, so Quick Clean leaves that folder alone.
+    /// </summary>
+    private static bool InDotNetFolder(string path, string temp)
+    {
+        if (temp.Length == 0) return false;
+        var dotNet = Path.Combine(temp, ".net") + Path.DirectorySeparatorChar;
+        return path.StartsWith(dotNet, StringComparison.OrdinalIgnoreCase);
+    }
 
     private static string Join(string folder, string name) => folder.Length == 0 ? "" : Path.Combine(folder, name);
 

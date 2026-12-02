@@ -25,6 +25,7 @@ public static class QuickCleanTests
             Write(Path.Combine(temp, "old.tmp"), 300, old);
             Write(Path.Combine(temp, "setup", "old-inner.log"), 200, old);
             Write(Path.Combine(temp, "new.tmp"), 999, Now.AddHours(-3));
+            Write(Path.Combine(temp, ".net", "SomeApp", "native.dll"), 4000, old);
             Write(Path.Combine(local, "CrashDumps", "game.exe.123.dmp"), 500, Now);
             Write(Path.Combine(local, "CrashDumps", "readme.txt"), 5, old);
             Write(Path.Combine(downloads, "tool.msi"), 700, Now);
@@ -35,7 +36,7 @@ public static class QuickCleanTests
             var groups = QuickClean.Find(folders, Now);
 
             var tempGroup = groups.Single(g => g.Kind == CleanKind.TempFiles);
-            Assert.Equal(2, tempGroup.Files.Count, "old temp files, also in subfolders");
+            Assert.Equal(2, tempGroup.Files.Count, "old temp files, also in subfolders, not Temp\\.net");
             Assert.Equal(500L, tempGroup.Size, "temp size");
             Assert.Equal("old.tmp", tempGroup.Files[0].Name, "biggest first");
 

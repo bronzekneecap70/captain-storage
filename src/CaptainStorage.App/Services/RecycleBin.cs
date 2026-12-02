@@ -84,14 +84,24 @@ public static class RecycleBin
         var results = new List<MoveResult>();
         var ready = new List<(string Path, long Size)>();
         // The Recycle Bin settings are read one time per drive, not per file.
-        var binOk = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var bins = new Dictionary<string, (bool Ok, long? MaxBytes)>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in files)
         {
             if (!File.Exists(f.Path)) { results.Add(new MoveResult(f.Path, f.Size, MoveProblem.Gone)); continue; }
             var root = Path.GetPathRoot(f.Path) ?? "";
-            if (!binOk.TryGetValue(root, out var ok))
-                binOk[root] = ok = HasRecycleBin(f.Path) && !BinSettings(f.Path).DeletesAtOnce;
-            if (!ok) results.Add(new MoveResult(f.Path, f.Size, MoveProblem.NoRecycleBin));
+            if (!bins.TryGetValue(root, out var bin))
+            {
+                if (!HasRecycleBin(f.Path)) bin = (false, null);
+                else
+                {
+                    var (deletesAtOnce, maxBytes) = BinSettings(f.Path);
+                    bin = (!deletesAtOnce, maxBytes);
+                }
+                bins[root] = bin;
+            }
+            if (!bin.Ok) results.Add(new MoveResult(f.Path, f.Size, MoveProblem.NoRecycleBin));
+            // A file bigger than the bin would be deleted for good, so it is not touched.
+            else if (bin.MaxBytes is { } max && f.Size > max) results.Add(new MoveResult(f.Path, f.Size, MoveProblem.TooBig));
             // A file that a program has open cannot be moved. Finding it first (a quick test open) keeps it out of
             // the batches: Windows is slow when a batch hits an open file.
             else if (IsOpenElsewhere(f.Path)) results.Add(new MoveResult(f.Path, f.Size, MoveProblem.InUse));
@@ -107,19 +117,16 @@ public static class RecycleBin
             foreach (var f in part)
             {
                 if (!File.Exists(f.Path)) results.Add(new MoveResult(f.Path, f.Size, MoveProblem.None));
-                else if (aborted) results.Add(new MoveResult(f.Path, f.Size, MoveProblem.Refused));
                 else left.Add(f);
             }
-            if (aborted)
-            {
-                foreach (var f in ready.Skip(i + batch)) results.Add(new MoveResult(f.Path, f.Size, MoveProblem.Refused));
-                return results;
-            }
+            // With no error windows, Windows also reports "aborted" for one file it could not move. The files that
+            // are still there get one more try on their own below, so the rest of the list still moves.
         }
         foreach (var f in left)
         {
-            Run(owner, new[] { f.Path });
-            results.Add(new MoveResult(f.Path, f.Size, File.Exists(f.Path) ? MoveProblem.InUse : MoveProblem.None));
+            var cancelled = Run(owner, new[] { f.Path });
+            results.Add(new MoveResult(f.Path, f.Size,
+                !File.Exists(f.Path) ? MoveProblem.None : cancelled ? MoveProblem.Refused : MoveProblem.InUse));
         }
         return results;
     }

@@ -104,7 +104,7 @@ public partial class MainWindow : Window
         ShowTab(tab);
         if (tab == Tab.Clean && !_cleanLooked)
         {
-            _ = LookForJunkAsync(talk: true);
+            Forget(LookForJunkAsync(talk: true));
             return;
         }
         Say(tab switch
@@ -316,11 +316,11 @@ public partial class MainWindow : Window
         if ((sender as FrameworkElement)?.DataContext is FileRow row) ShowInExplorer(row.File.Path, select: true);
     }
 
-    private void Move_Click(object sender, RoutedEventArgs e)
+    private async void Move_Click(object sender, RoutedEventArgs e)
     {
         if (_tab == Tab.Clean)
         {
-            _ = CleanMoveAsync();
+            Forget(CleanMoveAsync());
             return;
         }
         var ticked = TickableRows.Where(r => r.IsTicked).ToList();
@@ -346,9 +346,26 @@ public partial class MainWindow : Window
         Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
         try
         {
-            foreach (var row in ticked) results.Add((row, RecycleBin.Move(owner, row.File.Path, row.File.Size)));
+            if (ticked.Count <= 20)
+                foreach (var row in ticked) results.Add((row, RecycleBin.Move(owner, row.File.Path, row.File.Size)));
+            else
+            {
+                // Many files: move them in batches on their own thread, so the window does not freeze.
+                IsEnabled = false;
+                var list = ticked.Select(r => (r.File.Path, r.File.Size)).ToList();
+                var many = await RunOnStaThread(() => RecycleBin.MoveMany(owner, list));
+                var byPath = new Dictionary<string, MoveResult>(StringComparer.OrdinalIgnoreCase);
+                foreach (var r in many) byPath[r.Path] = r;
+                foreach (var row in ticked)
+                    results.Add((row, byPath.TryGetValue(row.File.Path, out var r)
+                        ? r : new MoveResult(row.File.Path, row.File.Size, MoveProblem.Failed)));
+            }
         }
-        finally { Mouse.OverrideCursor = null; }
+        finally
+        {
+            Mouse.OverrideCursor = null;
+            IsEnabled = true;
+        }
 
         var moved = results.Where(r => r.Result.Problem == MoveProblem.None).Select(r => r.Row).ToList();
         var notMoved = results.Where(r => r.Result.Problem != MoveProblem.None).ToList();
@@ -378,7 +395,10 @@ public partial class MainWindow : Window
 
     // ---------- Quick Clean ----------
 
-    private void CleanLook_Click(object sender, RoutedEventArgs e) => _ = LookForJunkAsync(talk: true);
+    /// <summary>Runs a task without waiting. An error still reaches the normal error box and the log.</summary>
+    private static async void Forget(Task task) => await task;
+
+    private void CleanLook_Click(object sender, RoutedEventArgs e) => Forget(LookForJunkAsync(talk: true));
 
     private async Task LookForJunkAsync(bool talk)
     {
@@ -466,7 +486,7 @@ public partial class MainWindow : Window
         _downloadRows.Clear();
         if (_scan is not null) ShowResult(_scan);
         LoadDrives();
-        _ = LookForJunkAsync(talk: false);
+        Forget(LookForJunkAsync(talk: false));
     }
 
     /// <summary>Runs Windows shell work (the Recycle Bin) on a separate STA thread and waits for it without blocking the window.</summary>
@@ -503,7 +523,7 @@ public partial class MainWindow : Window
         _lastMoved = new();
         RefreshFooter();
         LoadDrives();
-        if (_cleanLooked) _ = LookForJunkAsync(talk: false);
+        if (_cleanLooked) Forget(LookForJunkAsync(talk: false));
         if (_tab == Tab.Downloads) LoadDownloads();
 
         var message = back.Count == 0

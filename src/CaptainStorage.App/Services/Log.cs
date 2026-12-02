@@ -30,7 +30,14 @@ public static class Log
 
     public static void Warn(string area, string message) => Write("WARN ", area, message);
 
-    public static void Error(string area, Exception ex) => Write("ERROR", area, ex.ToString());
+    /// <summary>Logs the error type and where it happened. The message is left out: it can hold a file name.</summary>
+    public static void Error(string area, Exception ex)
+    {
+        var text = new System.Text.StringBuilder();
+        for (var e = ex; e is not null; e = e.InnerException)
+            text.Append(e.GetType().FullName).Append('\n').Append(e.StackTrace).Append('\n');
+        Write("ERROR", area, text.ToString());
+    }
 
     /// <summary>Removes the user folder, user name and PC name from a text.</summary>
     public static string Clean(string text)
