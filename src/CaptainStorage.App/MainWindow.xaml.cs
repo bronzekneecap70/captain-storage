@@ -281,6 +281,8 @@ public partial class MainWindow : Window
         FilesLine.Text = _scan.Stopped
             ? $"The {_rows.Count} biggest files found on {drive} before the scan stopped."
             : $"The {_rows.Count} biggest files on {drive}. Tick what you want gone.";
+        // Novices ask why some boxes cannot be ticked: say it on the page, not only on hover.
+        if (_rows.Any(r => !r.CanMove)) FilesLine.Text += " Files tagged KEEP (Windows, programs, games) cannot be ticked.";
         RefreshFooter();
     }
 
@@ -318,7 +320,7 @@ public partial class MainWindow : Window
     {
         if (_tab == Tab.Clean)
         {
-            CleanMove();
+            _ = CleanMoveAsync();
             return;
         }
         var ticked = TickableRows.Where(r => r.IsTicked).ToList();
@@ -408,7 +410,7 @@ public partial class MainWindow : Window
         if (talk && _tab == Tab.Clean) Say(CaptainQuotes.CleanFound(total));
     }
 
-    private void CleanMove()
+    private async Task CleanMoveAsync()
     {
         var ticked = _cleanRows.Where(r => r.IsTicked).ToList();
         if (ticked.Count == 0)
@@ -431,8 +433,17 @@ public partial class MainWindow : Window
 
         List<MoveResult> results;
         Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
-        try { results = RecycleBin.MoveMany(new WindowInteropHelper(this).Handle, files.Select(f => (f.Path, f.Size)).ToList()); }
-        finally { Mouse.OverrideCursor = null; }
+        // The move runs on its own thread, so the window stays responsive and the Captain can talk meanwhile.
+        var owner = new WindowInteropHelper(this).Handle;
+        var list = files.Select(f => (f.Path, f.Size)).ToList();
+        IsEnabled = false;
+        Say($"Haulin' {files.Count:N0} files to the Recycle Bin...", parrotMayTalk: false);
+        try { results = await RunOnStaThread(() => RecycleBin.MoveMany(owner, list)); }
+        finally
+        {
+            Mouse.OverrideCursor = null;
+            IsEnabled = true;
+        }
 
         var moved = results.Where(r => r.Problem == MoveProblem.None).ToList();
         var freed = moved.Sum(r => r.Size);
@@ -456,6 +467,20 @@ public partial class MainWindow : Window
         if (_scan is not null) ShowResult(_scan);
         LoadDrives();
         _ = LookForJunkAsync(talk: false);
+    }
+
+    /// <summary>Runs Windows shell work (the Recycle Bin) on a separate STA thread and waits for it without blocking the window.</summary>
+    private static Task<T> RunOnStaThread<T>(Func<T> work)
+    {
+        var done = new TaskCompletionSource<T>();
+        var thread = new Thread(() =>
+        {
+            try { done.SetResult(work()); }
+            catch (Exception ex) { done.SetException(ex); }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return done.Task;
     }
 
     // ---------- Undo ----------
@@ -503,8 +528,13 @@ public partial class MainWindow : Window
     {
         var ticked = _downloadRows.Where(r => r.IsTicked).Select(r => r.File.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var now = DateTime.Now;
-        _downloadRows = OldDownloads.Find(PcFolders.Downloads())
-            .Select(f => new FileRow(f, _rules.Judge(f), $"Downloaded {OldDownloads.Age(f.LastWrite, now)}"))
+        var downloads = PcFolders.Downloads();
+        _downloadRows = OldDownloads.Find(downloads)
+            .Select(f =>
+            {
+                var where = OldDownloads.Where(f.Path, downloads);
+                return new FileRow(f, _rules.Judge(f), $"Downloaded {OldDownloads.Age(f.LastWrite, now)}{(where.Length > 0 ? " · " + where : "")}");
+            })
             .ToList();
         foreach (var row in _downloadRows)
         {
@@ -878,6 +908,20 @@ public partial class MainWindow : Window
         var room = e.NewSize.Width >= 900;
         DeckColumn.Width = new GridLength(room ? 300 : 0);
         Captain.Visibility = Waves.Visibility = Vis(room);
+        FitCards(e.NewSize.Width - (room ? 300 : 0));
+    }
+
+    /// <summary>
+    /// Cards fill the page row: as many columns as fit at 340 px or more, then all the same width (max 520 px).
+    /// So two drives sit side by side in a normal window, and one card never leaves a big empty gap.
+    /// </summary>
+    private void FitCards(double pageWidth)
+    {
+        const double gap = 14, min = 340, max = 520;
+        var room = Math.Max(min, pageWidth - 32 - 16 - 2);   // page padding left and right, rounding
+        var columns = Math.Max(1, (int)Math.Floor((room + gap) / (min + gap)));
+        var width = Math.Min(max, Math.Floor((room + gap) / columns - gap));
+        Resources["CardWidth"] = width;
     }
 
     private void Root_SizeChanged(object sender, SizeChangedEventArgs e)

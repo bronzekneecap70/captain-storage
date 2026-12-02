@@ -19,8 +19,11 @@ public static class OldDownloadsTests
             File.SetCreationTime(Path.Combine(root, "old.pdf"), old);
 
             var files = OldDownloads.Find(root);
-            Assert.Equal(2, files.Count, "top files only, no desktop.ini");
+            Assert.Equal(3, files.Count, "files in subfolders too, no desktop.ini");
             Assert.Equal("old.pdf", files[0].Name, "oldest first");
+            var inner = files.Single(f => f.Name == "inner.txt");
+            Assert.Equal("in unzipped", OldDownloads.Where(inner.Path, root), "subfolder shown");
+            Assert.Equal("", OldDownloads.Where(files[0].Path, root), "top file has no folder");
         }
         finally { Directory.Delete(root, recursive: true); }
     }

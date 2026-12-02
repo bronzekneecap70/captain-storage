@@ -83,10 +83,18 @@ public static class RecycleBin
     {
         var results = new List<MoveResult>();
         var ready = new List<(string Path, long Size)>();
+        // The Recycle Bin settings are read one time per drive, not per file.
+        var binOk = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in files)
         {
-            if (!File.Exists(f.Path)) results.Add(new MoveResult(f.Path, f.Size, MoveProblem.Gone));
-            else if (!HasRecycleBin(f.Path) || BinSettings(f.Path).DeletesAtOnce) results.Add(new MoveResult(f.Path, f.Size, MoveProblem.NoRecycleBin));
+            if (!File.Exists(f.Path)) { results.Add(new MoveResult(f.Path, f.Size, MoveProblem.Gone)); continue; }
+            var root = Path.GetPathRoot(f.Path) ?? "";
+            if (!binOk.TryGetValue(root, out var ok))
+                binOk[root] = ok = HasRecycleBin(f.Path) && !BinSettings(f.Path).DeletesAtOnce;
+            if (!ok) results.Add(new MoveResult(f.Path, f.Size, MoveProblem.NoRecycleBin));
+            // A file that a program has open cannot be moved. Finding it first (a quick test open) keeps it out of
+            // the batches: Windows is slow when a batch hits an open file.
+            else if (IsOpenElsewhere(f.Path)) results.Add(new MoveResult(f.Path, f.Size, MoveProblem.InUse));
             else ready.Add(f);
         }
 
@@ -114,6 +122,18 @@ public static class RecycleBin
             results.Add(new MoveResult(f.Path, f.Size, File.Exists(f.Path) ? MoveProblem.InUse : MoveProblem.None));
         }
         return results;
+    }
+
+    /// <summary>True when another program has the file open so that it cannot be moved. Opens nothing for writing.</summary>
+    private static bool IsOpenElsewhere(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1);
+            return false;
+        }
+        catch (IOException) { return true; }
+        catch (UnauthorizedAccessException) { return false; }   // Windows decides in the move itself
     }
 
     /// <summary>One Windows "delete to Recycle Bin" call for a list of files. True when the user cancelled.</summary>

@@ -61,6 +61,19 @@ public partial class ReportDialog : Window
                 : null;
         SendButton.IsEnabled = why is null;
         SendButton.ToolTip = why ?? "Send this text to the private inbox.";
+
+        OfflineRow.Visibility = Network.WhyOffline is null ? Visibility.Collapsed : Visibility.Visible;
+        GoOnlineButton.Visibility = Network.Enabled ? Visibility.Collapsed : Visibility.Visible;
+        OfflineText.Text = Network.Enabled
+            ? (Network.WhyOffline ?? "") + " You can also click Copy Text and send it another way."
+            : "Captain Storage is Offline, so Send is off. Go Online to send it, or click Copy Text.";
+    }
+
+    private void GoOnline_Click(object sender, RoutedEventArgs e)
+    {
+        Network.SetEnabled(true);
+        Log.Info("network", "Online (from the report window)");
+        Refresh();
     }
 
     private async void Send_Click(object sender, RoutedEventArgs e)

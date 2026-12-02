@@ -16,6 +16,8 @@ public sealed class DriveCard
     {
         Root = drive.RootDirectory.FullName;
         var label = SafeLabel(drive);
+        // A drive without a name: Windows itself calls it "Local Disk".
+        if (label.Length == 0) label = "Local Disk";
         Title = label.Length > 0 ? $"{Root.TrimEnd('\\')}  {label}" : Root.TrimEnd('\\');
         Total = drive.TotalSize;
         Free = drive.AvailableFreeSpace;

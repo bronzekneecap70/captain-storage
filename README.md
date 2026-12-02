@@ -27,7 +27,7 @@ To remove it, delete `CaptainStorage.exe` and the folder `%LOCALAPPDATA%\Captain
 |---|---|
 | **Drive Space** | Every internal drive with a used/free bar. Click **Scan This Drive** to read the size of every file on it. |
 | **Quick Clean** | Junk that is safe to remove, with no drive scan: temporary files older than 2 days, crash reports, and installer packages (.msi, .msix, .appx) in Downloads. Tick a group and click **Move to Recycle Bin**. |
-| **Old Downloads** | The files right in your Downloads folder, oldest first, with how long ago each came in. Filter by age (1 month, 6 months, 1 year); **Tick All Shown** ticks the whole list. |
+| **Old Downloads** | The files in your Downloads folder and its subfolders, oldest first, with how long ago each came in. Filter by age (1 month, 6 months, 1 year); **Tick All Shown** ticks the whole list. |
 | **Biggest Files** | The 500 biggest files on the scanned drive, each with a tag: **SAFE TO DELETE**, **CHECK FIRST** or **KEEP**. Tick files and click **Move to Recycle Bin**. |
 | **Duplicate Files** | Files of 1 MB or more that are saved more than one time in your user folder (same content, byte for byte). **Tick All Extra Copies** keeps the oldest copy. One copy always stays. |
 | **Biggest Folders** | Every folder with its size, biggest first. Click a folder to look inside. |

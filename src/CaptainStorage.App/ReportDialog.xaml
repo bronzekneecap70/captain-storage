@@ -33,6 +33,14 @@
                 <TextBlock Text="WHAT WILL BE SENT" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource BlueBrush}" Margin="0,16,0,6"/>
                 <TextBox x:Name="Preview" Style="{StaticResource TextArea}" Height="150" IsReadOnly="True" FontSize="13"
                          AutomationProperties.Name="What will be sent"/>
+                <!-- Offline: say so next to the text, with a button to go Online (sending needs Online). -->
+                <Border x:Name="OfflineRow" Style="{StaticResource Card}" Margin="0,12,0,0" Padding="14,10" Visibility="Collapsed">
+                    <WrapPanel>
+                        <TextBlock x:Name="OfflineText" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,4" MaxWidth="360"/>
+                        <Button x:Name="GoOnlineButton" Style="{StaticResource PrimaryButton}" Content="Go Online" Click="GoOnline_Click"
+                                Margin="0,0,0,4" ToolTip="Switch Captain Storage to Online. You can switch back with the button at the top left."/>
+                    </WrapPanel>
+                </Border>
                 <TextBlock x:Name="ProblemText" Foreground="{DynamicResource BadBrush}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
             </StackPanel>
             <WrapPanel HorizontalAlignment="Right" Margin="24,18,14,20">
