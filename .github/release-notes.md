@@ -11,6 +11,7 @@ Windows may show "Windows protected your PC" the first time, because the program
 - **Drive Space:** how full each drive is; scan a drive.
 - **Quick Clean:** old temporary files, crash reports and old installers, with no scan.
 - **Old Downloads:** the files in Downloads, oldest first.
+- **Game Space (new in 1.1):** your Steam, Epic and GOG games, biggest first, with when you last played them. The store uninstalls a game after you confirm.
 - **Biggest Files** and **Biggest Folders:** where the space goes.
 - **Duplicate Files:** files saved more than one time; one copy always stays.
 

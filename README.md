@@ -54,6 +54,8 @@ Your guide is **Captain Gigabeard**, a pixel-art pirate, with his parrot **Parro
 
 **Old Downloads.** The files in your Downloads folder and its subfolders, oldest first, with how long ago each one came in ("Downloaded 8 months ago"). Filter by age (1 month, 6 months, 1 year) and use **Tick All Shown** for the whole list.
 
+**Game Space.** Your installed Steam, Epic Games and GOG games, biggest first, with when you last played each one (Steam saves this; Epic and GOG do not). **Not Played in 6 Months** shows the games you may not miss. To remove one, click **Uninstall in Steam** (or **Open Epic Games** / **Open Installed Apps**): the store itself uninstalls the game after you confirm. Captain Storage deletes no game file.
+
 **Biggest Files.** The 500 biggest files on the scanned drive, each with its tag. Click the 📂 folder button to see a file in File Explorer.
 
 **Duplicate Files.** Files of 1 MB or more that are saved more than one time in your user folder, with exactly the same content. **Tick All Extra Copies** keeps the oldest copy of each. One copy always stays.
@@ -70,6 +72,7 @@ Your guide is **Captain Gigabeard**, a pixel-art pirate, with his parrot **Parro
 - **You confirm every move.** A window lists every ticked file and the total size first. After the move, a window says what moved and what did not (and why).
 - **Recycle Bin only.** Before a move, Captain Storage checks the Recycle Bin of the drive. If the drive has no bin (USB sticks, network drives), if the bin is set to delete at once, or if the file is bigger than the bin, the file is not touched.
 - **Undo.** **Undo Last Move** (bottom right) puts the files from your last move back in their old folders.
+- **Games are uninstalled by their store.** Captain Storage only opens the store's own uninstall, after you confirm. Because an uninstalled game does not go to the Recycle Bin, a last window says that this cannot be undone.
 - **Open files stay.** A file that another program has open is not moved. The result window tells you which ones.
 - **No admin rights.** Captain Storage never asks for them. Folders that Windows locks for normal users are skipped and marked **LOCKED**.
 
