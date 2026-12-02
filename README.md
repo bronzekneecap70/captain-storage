@@ -15,6 +15,8 @@
 
 </div>
 
+<p align="center"><a href="https://github.com/bronzekneecap70/PixelPosse"><b>🔥 Part of the Pixel Posse</b></a>: eight free Windows helpers with pixel-art mascots. Get them all in one download.</p>
+
 > [!WARNING]
 > **This is a very early version.** Not all features are fully tested yet. Use Captain Storage at your own risk and be careful: look at every file before you move it. The **Undo** button is there to help, but do not count on it.
 
