@@ -103,7 +103,7 @@
                                 ToolTip="{Binding Folder}" AutomationProperties.Name="Show the game folder in File Explorer">
                             <TextBlock Text="&#x1F4C2;" FontFamily="Segoe UI Emoji" FontSize="14"/>
                         </Button>
-                        <Button Style="{StaticResource GhostButton}" Padding="10,5" Margin="0,0,0,6" Click="UninstallGame_Click"
+                        <Button Style="{StaticResource GhostButton}" Padding="10,5" Margin="0,0,0,6" MinWidth="156" Click="UninstallGame_Click"
                                 Content="{Binding UninstallText}" ToolTip="{Binding UninstallHelp}"/>
                     </WrapPanel>
                 </Grid>
