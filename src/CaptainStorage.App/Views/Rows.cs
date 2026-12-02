@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Windows;
 using CaptainStorage.Core;
 using CaptainStorage.Core.Cleanup;
+using CaptainStorage.Core.Games;
 using CaptainStorage.Core.Scanning;
 
 namespace CaptainStorage.App.Views;
@@ -198,4 +199,51 @@ public sealed class DuplicateRow
     public IReadOnlyList<FileRow> Rows { get; }
     public string Header => $"{Rows.Count} copies of {Rows[0].Name}";
     public string SubHeader => $"{Sizes.Text(Group.Size)} each · {Sizes.Text(Group.Size * (Rows.Count - 1))} in extra copies · oldest first";
+}
+
+/// <summary>One installed game on the Game Space page.</summary>
+public sealed class GameRow
+{
+    public GameRow(InstalledGame game, DateTime now)
+    {
+        Game = game;
+        PlayedText = GameLibrary.PlayedText(game, now);
+        NotPlayedLately = GameLibrary.NotPlayedFor(game, 6, now);
+    }
+
+    public InstalledGame Game { get; }
+    public string Name => Game.Name;
+    public string SizeText => Sizes.Text(Game.Size);
+    public string PlayedText { get; }
+    public bool NotPlayedLately { get; }
+    public string Folder => Game.Folder;
+
+    public string StoreText => Game.Store switch { GameStore.Steam => "STEAM", GameStore.Epic => "EPIC", _ => "GOG" };
+
+    public string StoreHelp => Game.Store switch
+    {
+        GameStore.Steam => "Installed with Steam.",
+        GameStore.Epic => "Installed with the Epic Games Launcher.",
+        _ => "Installed from GOG.",
+    };
+
+    public string UninstallText => Game.Store switch
+    {
+        GameStore.Steam => "Uninstall in Steam",
+        GameStore.Epic => "Open Epic Games",
+        _ => "Open Installed Apps",
+    };
+
+    public string UninstallHelp => Game.Store switch
+    {
+        GameStore.Steam => "Steam removes the game, after you confirm two times. Captain Storage itself deletes nothing.",
+        GameStore.Epic => "Opens your Epic Games library, where you can uninstall the game. Captain Storage itself deletes nothing.",
+        _ => "Opens Windows Installed apps, where you can uninstall the game. Captain Storage itself deletes nothing.",
+    };
+
+    public string PlayedHelp => NotPlayedLately
+        ? "Not played for 6 months or more. A game you do not play is often the biggest space saver."
+        : Game.LastPlayed is null && !Game.NeverPlayed
+            ? "This store does not save when you last played a game."
+            : "From the store's own records on this PC.";
 }

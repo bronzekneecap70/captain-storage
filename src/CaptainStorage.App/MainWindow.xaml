@@ -75,6 +75,45 @@
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
+
+        <!-- One game in Game Space: name and last played, size and store tag, open folder and uninstall -->
+        <DataTemplate x:Key="GameRowTemplate">
+            <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                    CornerRadius="6" Padding="14,9" Margin="0,0,0,6">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,12,0">
+                        <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="Played" Text="{Binding PlayedText}" FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
+                                   Margin="0,2,0,0" ToolTip="{Binding PlayedHelp}" ToolTipService.InitialShowDelay="400"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" HorizontalAlignment="Right" Margin="0,0,10,0" MinWidth="96">
+                        <TextBlock Text="{Binding SizeText}" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                        <Border Style="{StaticResource Tag}" HorizontalAlignment="Right" Margin="0,5,0,0" ToolTip="{Binding StoreHelp}"
+                                Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}">
+                            <TextBlock Text="{Binding StoreText}" FontSize="11" FontWeight="SemiBold"/>
+                        </Border>
+                    </StackPanel>
+                    <WrapPanel Grid.Column="2" VerticalAlignment="Top" MaxWidth="230" HorizontalAlignment="Right">
+                        <Button Style="{StaticResource GhostButton}" Padding="9,5" Margin="0,0,6,6" Click="ShowGame_Click"
+                                ToolTip="{Binding Folder}" AutomationProperties.Name="Show the game folder in File Explorer">
+                            <TextBlock Text="&#x1F4C2;" FontFamily="Segoe UI Emoji" FontSize="14"/>
+                        </Button>
+                        <Button Style="{StaticResource GhostButton}" Padding="10,5" Margin="0,0,0,6" Click="UninstallGame_Click"
+                                Content="{Binding UninstallText}" ToolTip="{Binding UninstallHelp}"/>
+                    </WrapPanel>
+                </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding NotPlayedLately}" Value="True">
+                    <Setter TargetName="Played" Property="Foreground" Value="{DynamicResource WarnBrush}"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
     </Window.Resources>
 
     <Grid x:Name="RootGrid" SizeChanged="Root_SizeChanged">
@@ -238,6 +277,11 @@
                         <RadioButton x:Name="DownloadsTab" Style="{StaticResource TabButton}" GroupName="Tabs" Margin="0,0,0,6"
                                      Checked="Tab_Checked" ToolTip="The files in your Downloads folder, oldest first. Old downloads are often forgotten.">
                             <TextBlock Text="&#x1F4E5;  Old Downloads" TextWrapping="Wrap"
+                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                        </RadioButton>
+                        <RadioButton x:Name="GamesTab" Style="{StaticResource TabButton}" GroupName="Tabs" Margin="0,0,0,6"
+                                     Checked="Tab_Checked" ToolTip="Your installed Steam, Epic and GOG games, biggest first, with when you last played them.">
+                            <TextBlock Text="&#x1F3AE;  Game Space" TextWrapping="Wrap"
                                        Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
                         </RadioButton>
                         <RadioButton x:Name="FilesTab" Style="{StaticResource TabButton}" GroupName="Tabs" Margin="0,0,0,6"
@@ -462,6 +506,46 @@
                         <TextBlock Text="Nothing here." FontFamily="{StaticResource TitleFont}" FontSize="24" TextWrapping="Wrap"/>
                         <TextBlock x:Name="DownloadsEmptyLine" Text="No files this old in your Downloads folder." Foreground="{DynamicResource MutedBrush}"
                                    TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- ================= Game Space ================= -->
+            <Grid x:Name="GamesPanel" Grid.Row="0" Margin="32,24,16,0" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Game Space" Style="{StaticResource PageTitle}"/>
+                    <ContentControl Style="{StaticResource InfoMark}" Margin="10,8,0,0"
+                                    ToolTip="Captain Storage reads the game lists of Steam, the Epic Games Launcher and GOG on this PC. It does not open or change any game file. To remove a game, the store itself uninstalls it after you confirm. An uninstalled game does not go to the Recycle Bin: to play it again, you download it again. Your saved games often stay (cloud saves), but check this in the store first."/>
+                </StackPanel>
+                <TextBlock x:Name="GamesLine" Grid.Row="1" Style="{StaticResource PageLine}" Text="Looking for your games..."/>
+                <WrapPanel x:Name="GamesBar" Grid.Row="2" Margin="0,0,0,8" Visibility="Collapsed">
+                    <RadioButton x:Name="GamesAll" Style="{StaticResource Chip}" GroupName="Games" IsChecked="True" Checked="GamesFilter_Checked"
+                                 ToolTip="Every installed game, biggest first.">
+                        <TextBlock x:Name="GamesAllText" Text="All Games" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                    </RadioButton>
+                    <RadioButton x:Name="GamesOld" Style="{StaticResource Chip}" GroupName="Games" Checked="GamesFilter_Checked"
+                                 ToolTip="Games you did not play for 6 months or more, or never played. Epic and GOG do not save this, so their games show only under All Games.">
+                        <TextBlock x:Name="GamesOldText" Text="Not Played in 6 Months" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                    </RadioButton>
+                    <Button Style="{StaticResource GhostButton}" Content="Look Again" Click="GamesRefresh_Click" Margin="6,0,0,8"
+                            Padding="12,4" VerticalAlignment="Top" ToolTip="Reads the game lists again, for example after you uninstalled a game."/>
+                </WrapPanel>
+                <ListBox x:Name="GameList" Grid.Row="3" Background="Transparent" BorderThickness="0" Padding="0,0,8,0"
+                         ItemContainerStyle="{StaticResource PlainItem}" ItemTemplate="{StaticResource GameRowTemplate}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"/>
+                <Border x:Name="GamesEmpty" Grid.Row="3" Style="{StaticResource Card}" VerticalAlignment="Top" HorizontalAlignment="Left"
+                        MaxWidth="520" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="No games found." FontFamily="{StaticResource TitleFont}" FontSize="24" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="GamesEmptyLine" Text="Captain Storage found no Steam, Epic or GOG games on this PC."
+                                   Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                     </StackPanel>
                 </Border>
             </Grid>

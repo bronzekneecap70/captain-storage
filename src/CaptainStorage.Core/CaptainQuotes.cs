@@ -67,6 +67,14 @@ public static class CaptainQuotes
         ? $"Found {groups} file{(groups == 1 ? "" : "s")} with copies. The extras use {Sizes.Spoken(extra)}."
         : "No copies found. Yer hold be tidy!";
 
+    public const string GamesLooking = "Countin' the games in yer hold...";
+    public static string GamesPage(int games, int notPlayed) => games == 0
+        ? "No Steam, Epic or GOG games aboard. A rare ship, that!"
+        : notPlayed > 0
+            ? "Some o' these games ain't seen the sea in months. Big cargo, matey!"
+            : "Games be the heaviest cargo aboard. Ye still play these, aye?";
+    public const string GameUninstall = "Yer launcher does the work. Read its question well before ye click!";
+
     public static string ScanStart(string drive) => $"Hoist the sails! Searching {drive} for treasure...";
 
     public static string ScanDone(long bytes, int safeFiles, long safeBytes) => safeFiles > 0

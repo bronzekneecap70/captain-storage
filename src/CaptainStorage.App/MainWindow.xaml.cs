@@ -10,13 +10,14 @@ using CaptainStorage.App.Services;
 using CaptainStorage.App.Views;
 using CaptainStorage.Core;
 using CaptainStorage.Core.Cleanup;
+using CaptainStorage.Core.Games;
 using CaptainStorage.Core.Scanning;
 
 namespace CaptainStorage.App;
 
 public partial class MainWindow : Window
 {
-    private enum Tab { Drives, Clean, Downloads, Files, Dupes, Folders }
+    private enum Tab { Drives, Clean, Downloads, Games, Files, Dupes, Folders }
 
     private readonly FileRules _rules = new(PcFolders.Read());
     private readonly Dictionary<string, ScanResult> _scans = new(StringComparer.OrdinalIgnoreCase);
@@ -33,6 +34,9 @@ public partial class MainWindow : Window
     private bool _dupesBusy;
     private CancellationTokenSource? _dupesCancel;
     private bool _cleanLooked;
+    private List<GameRow> _gameRows = new();
+    private bool _gamesLooked;
+    private bool _gamesBusy;
     private FolderNode? _folder;
     private Tab _tab = Tab.Drives;
     private DateTime _lastSaid = DateTime.Now;
@@ -98,7 +102,7 @@ public partial class MainWindow : Window
     private void Tab_Checked(object sender, RoutedEventArgs e)
     {
         if (!IsInitialized) return;
-        var tab = sender == CleanTab ? Tab.Clean : sender == DownloadsTab ? Tab.Downloads : sender == DupesTab ? Tab.Dupes : sender == FilesTab ? Tab.Files : sender == FoldersTab ? Tab.Folders : Tab.Drives;
+        var tab = sender == CleanTab ? Tab.Clean : sender == DownloadsTab ? Tab.Downloads : sender == GamesTab ? Tab.Games : sender == DupesTab ? Tab.Dupes : sender == FilesTab ? Tab.Files : sender == FoldersTab ? Tab.Folders : Tab.Drives;
         if (tab == _tab) return;
         if (tab == Tab.Downloads) LoadDownloads();
         ShowTab(tab);
@@ -107,11 +111,17 @@ public partial class MainWindow : Window
             Forget(LookForJunkAsync(talk: true));
             return;
         }
+        if (tab == Tab.Games && !_gamesLooked)
+        {
+            Forget(LoadGamesAsync());
+            return;
+        }
         Say(tab switch
         {
             Tab.Clean => CaptainQuotes.CleanPage,
             Tab.Downloads => CaptainQuotes.DownloadsPage(_downloadRows.Count),
             Tab.Dupes => CaptainQuotes.DupesPage,
+            Tab.Games => CaptainQuotes.GamesPage(_gameRows.Count, _gameRows.Count(g => g.NotPlayedLately)),
             Tab.Files => _scan is null ? CaptainQuotes.FilesEmpty : CaptainQuotes.FilesPage,
             Tab.Folders => _scan is null ? CaptainQuotes.FoldersEmpty : CaptainQuotes.FoldersPage,
             _ => CaptainQuotes.DrivesPage(DriveList.Items.Count > 0),
@@ -122,13 +132,14 @@ public partial class MainWindow : Window
     {
         if (tab != _tab || !IsLoaded) Log.Info("page", tab.ToString());
         _tab = tab;
-        var radio = tab switch { Tab.Clean => CleanTab, Tab.Downloads => DownloadsTab, Tab.Dupes => DupesTab, Tab.Files => FilesTab, Tab.Folders => FoldersTab, _ => DrivesTab };
+        var radio = tab switch { Tab.Clean => CleanTab, Tab.Downloads => DownloadsTab, Tab.Games => GamesTab, Tab.Dupes => DupesTab, Tab.Files => FilesTab, Tab.Folders => FoldersTab, _ => DrivesTab };
         if (radio.IsChecked != true) radio.IsChecked = true;
 
         DrivesPanel.Visibility = Vis(tab == Tab.Drives);
         CleanPanel.Visibility = Vis(tab == Tab.Clean);
         DownloadsPanel.Visibility = Vis(tab == Tab.Downloads);
         DupesPanel.Visibility = Vis(tab == Tab.Dupes);
+        GamesPanel.Visibility = Vis(tab == Tab.Games);
         FilesPanel.Visibility = Vis(tab == Tab.Files);
         FoldersPanel.Visibility = Vis(tab == Tab.Folders);
 
@@ -151,7 +162,7 @@ public partial class MainWindow : Window
         var onClean = _tab == Tab.Clean && _cleanLooked;
         var onDownloads = (_tab == Tab.Downloads && _downloadRows.Count > 0) || (_tab == Tab.Dupes && _dupes.Count > 0);
         UntickButton.Visibility = Vis(onFiles || onDownloads);
-        UndoButton.Visibility = Vis(_lastMoved.Count > 0 && _tab != Tab.Folders);
+        UndoButton.Visibility = Vis(_lastMoved.Count > 0 && _tab is not (Tab.Folders or Tab.Games));
         MoveButton.Visibility = Vis(onFiles || onClean || onDownloads);
 
         var ticked = TickableRows.Where(r => r.IsTicked).ToList();
@@ -800,6 +811,112 @@ public partial class MainWindow : Window
     {
         if (_folder is not null) ShowInExplorer(_folder.Path, select: false);
     }
+
+    // ---------- Game Space ----------
+
+    /// <summary>Reads the game lists of Steam, Epic and GOG (read only, on a worker thread).</summary>
+    private async Task LoadGamesAsync()
+    {
+        if (_gamesBusy) return;
+        _gamesBusy = true;
+        GamesLine.Text = "Looking for your games...";
+        GamesEmpty.Visibility = Visibility.Collapsed;
+        Say(CaptainQuotes.GamesLooking, parrotMayTalk: false);
+        try
+        {
+            var games = await Task.Run(() => GameFinder.FindAll());
+            var now = DateTime.Now;
+            _gameRows = games.Select(g => new GameRow(g, now)).ToList();
+            _gamesLooked = true;
+        }
+        finally { _gamesBusy = false; }
+        ShowGames();
+        if (_tab == Tab.Games)
+            Say(CaptainQuotes.GamesPage(_gameRows.Count, _gameRows.Count(g => g.NotPlayedLately)));
+    }
+
+    private void ShowGames()
+    {
+        var old = _gameRows.Where(g => g.NotPlayedLately).ToList();
+        var shown = GamesOld.IsChecked == true ? old : _gameRows;
+        GameList.ItemsSource = shown;
+        GamesAllText.Text = $"All Games ({_gameRows.Count})";
+        GamesOldText.Text = $"Not Played in 6 Months ({old.Count})";
+        GamesBar.Visibility = Vis(_gameRows.Count > 0);
+        GameList.Visibility = Vis(shown.Count > 0);
+        GamesEmpty.Visibility = Vis(shown.Count == 0);
+        GamesEmptyLine.Text = _gameRows.Count == 0
+            ? "Captain Storage found no Steam, Epic or GOG games on this PC."
+            : "You played every game in the last 6 months (as far as Steam knows).";
+        var total = _gameRows.Sum(g => g.Game.Size);
+        GamesLine.Text = _gameRows.Count == 0
+            ? "Games are often the biggest things on a PC."
+            : old.Count == 0
+                ? $"{_gameRows.Count} game{(_gameRows.Count == 1 ? "" : "s")} use {Sizes.Text(total)}."
+                : $"{_gameRows.Count} game{(_gameRows.Count == 1 ? "" : "s")} use {Sizes.Text(total)}. " +
+                  $"{old.Count} not played in 6 months use {Sizes.Text(old.Sum(g => g.Game.Size))}.";
+    }
+
+    private void GamesFilter_Checked(object sender, RoutedEventArgs e)
+    {
+        if (IsInitialized && _gamesLooked) ShowGames();
+    }
+
+    private void GamesRefresh_Click(object sender, RoutedEventArgs e) => Forget(LoadGamesAsync());
+
+    private void ShowGame_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is GameRow row) ShowInExplorer(row.Folder, select: false);
+    }
+
+    /// <summary>
+    /// The store uninstalls the game, never Captain Storage. Steam: two confirmations here (the second says it cannot
+    /// be undone), then Steam asks one more time. Epic and GOG: steps, then the page where the user does it.
+    /// </summary>
+    private void UninstallGame_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not GameRow row) return;
+        var game = row.Game;
+        var lines = new List<(string, string)> { (row.Name, row.SizeText) };
+        if (game.Store == GameStore.Steam)
+        {
+            if (!CaptainDialog.Confirm(this, $"Uninstall {row.Name}?", SteamAskText(row), lines, "Continue") ||
+                !CaptainDialog.Confirm(this, "This cannot be undone.", SteamFinalText(row), null, "Open Steam Uninstall"))
+            {
+                Say(CaptainQuotes.NothingMoved, parrotMayTalk: false);
+                return;
+            }
+        }
+        else
+        {
+            var steps = game.Store == GameStore.Epic
+                ? $"Captain Storage opens your Epic Games library. There, click the three dots (...) on {row.Name}, then Uninstall."
+                : $"Captain Storage opens Windows Installed apps. There, find {row.Name}, click the three dots (...), then Uninstall.";
+            if (!CaptainDialog.Confirm(this, $"Uninstall {row.Name}?",
+                    steps + " An uninstalled game does not go to the Recycle Bin: to play it again, you must download it again.",
+                    lines, row.UninstallText)) return;
+        }
+
+        if (!GameFinder.OpenUninstall(game))
+        {
+            CaptainDialog.Show(this, "It did not open.",
+                game.Store == GameStore.Steam
+                    ? "Windows could not start Steam. Open Steam yourself and uninstall the game from your Library."
+                    : "Windows could not open that page. Uninstall the game from the store app or from Windows Settings > Apps.");
+            return;
+        }
+        Say(CaptainQuotes.GameUninstall, parrotMayTalk: false);
+        CaptainDialog.Show(this, game.Store == GameStore.Steam ? "Steam is open." : "The page is open.",
+            "Nothing is removed until you confirm there. When it is done, click Look Again to update this list.");
+    }
+
+    private static string SteamAskText(GameRow row) =>
+        $"Steam will remove the game and free about {row.SizeText}. Steam asks you one more time before it starts.";
+
+    private static string SteamFinalText(GameRow row) =>
+        "An uninstalled game does not go to the Recycle Bin, and Undo Last Move cannot bring it back. " +
+        $"To play it again, you must download it again ({row.SizeText}). Saved games in Steam Cloud usually stay; " +
+        "games without cloud saves can lose them.";
 
     private void ShowInExplorer(string path, bool select)
     {

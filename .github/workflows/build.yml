@@ -40,6 +40,33 @@ jobs:
           path: out/CaptainStorage.exe
           if-no-files-found: error
 
+      # Sample game lists for the Game Space screenshots (the build machine has no games). Made-up names.
+      - name: Add sample game lists
+        shell: pwsh
+        run: |
+          $steam = "$env:RUNNER_TEMP\SampleSteam"
+          New-Item -ItemType Directory -Force "$steam\steamapps" | Out-Null
+          New-Item -Path HKCU:\Software\Valve\Steam -Force | Out-Null
+          Set-ItemProperty HKCU:\Software\Valve\Steam SteamPath ($steam -replace '\\','/')
+          $now = [DateTimeOffset]::UtcNow
+          $games = @(
+            @(101, 'Starfall Tactics', 128GB, $now.AddMonths(-14).ToUnixTimeSeconds()),
+            @(102, 'Deep Sea Drift', 86GB, $now.AddDays(-3).ToUnixTimeSeconds()),
+            @(103, 'Castle Crafter', 41GB, 0),
+            @(104, 'Neon Rally Championship Deluxe Edition', 23GB, $now.AddMonths(-7).ToUnixTimeSeconds()),
+            @(105, 'Pixel Farm Story', 2GB, $now.AddDays(-20).ToUnixTimeSeconds())
+          )
+          foreach ($g in $games) {
+            $text = "`"AppState`"`n{`n`"appid`" `"$($g[0])`"`n`"name`" `"$($g[1])`"`n`"installdir`" `"$($g[1])`"`n`"LastPlayed`" `"$($g[3])`"`n`"SizeOnDisk`" `"$([long]$g[2])`"`n}"
+            Set-Content -Path "$steam\steamapps\appmanifest_$($g[0]).acf" -Value $text
+          }
+          $epicGame = "$env:RUNNER_TEMP\SampleEpic\Sky Harbor"
+          New-Item -ItemType Directory -Force $epicGame | Out-Null
+          $manifests = "$env:ProgramData\Epic\EpicGamesLauncher\Data\Manifests"
+          New-Item -ItemType Directory -Force $manifests | Out-Null
+          @{ DisplayName = 'Sky Harbor'; InstallLocation = $epicGame; AppName = 'skyharbor'; InstallSize = 64GB } |
+            ConvertTo-Json | Set-Content "$manifests\SAMPLE.item"
+
       - name: Take layout screenshots
         shell: pwsh
         run: |

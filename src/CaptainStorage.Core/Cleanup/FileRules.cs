@@ -98,10 +98,10 @@ public sealed class FileRules(KnownFolders folders)
             return Keep("This is part of Windows. Windows needs it to work.");
         if (Under(path, folders.ProgramFiles) || Under(path, folders.ProgramFilesX86))
             return IsGame(parts)
-                ? Keep("This is part of a game. To free its space, uninstall the game in its launcher.")
+                ? Keep("This is part of a game. To free its space, uninstall the game: see the Game Space tab.")
                 : Keep("This is part of an installed program. To free its space, uninstall the program in Windows Settings > Apps.");
         if (IsGame(parts))
-            return Keep("This is part of a game. To free its space, uninstall the game in its launcher.");
+            return Keep("This is part of a game. To free its space, uninstall the game: see the Game Space tab.");
         if (Under(path, folders.ProgramData))
             return Keep("A program keeps its own data here. Removing it can break the program.");
         if ((attributes & FileAttributes.System) != 0)

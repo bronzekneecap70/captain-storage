@@ -55,6 +55,7 @@ public partial class MainWindow
         Save(Path.Combine(folder, "0-window-dark-scanning.png"));
         await scan;
         await LookForJunkAsync(talk: false);
+        await LoadGamesAsync();
         ShowTab(Tab.Dupes);
         var dupes = FindDuplicatesAsync();
         await Task.Delay(1500);
@@ -73,6 +74,7 @@ public partial class MainWindow
             ("drives", () => ShowTab(Tab.Drives), CaptainQuotes.DrivesPage(true)),
             ("clean", () => ShowTab(Tab.Clean), CaptainQuotes.CleanPage),
             ("downloads", () => { AgeAll.IsChecked = true; LoadDownloads(); ShowTab(Tab.Downloads); }, CaptainQuotes.DownloadsPage(1)),
+            ("games", () => ShowTab(Tab.Games), CaptainQuotes.GamesPage(_gameRows.Count, _gameRows.Count(g => g.NotPlayedLately))),
             ("files", () => ShowTab(Tab.Files), CaptainQuotes.FilesPage),
             ("dupes", () => ShowTab(Tab.Dupes), CaptainQuotes.DupesPage),
             ("folders", () => ShowTab(Tab.Folders), CaptainQuotes.FoldersPage),
@@ -114,6 +116,13 @@ public partial class MainWindow
             await SaveDialogAsync(CaptainDialog.Build(this, "Done.",
                 "3 files are in the Recycle Bin now. You freed 4.2 GB.\n\nChanged your mind? Click Undo Last Move at the bottom right to put them back.\n\nNot moved (1):",
                 new List<(string, string)> { ("setup-log.txt", RecycleBin.Explain(MoveProblem.InUse)) }, null), Path.Combine(folder, $"5-dialog-{t}-done.png"));
+            if (_gameRows.FirstOrDefault(g => g.Game.Store == Core.Games.GameStore.Steam) is { } game)
+            {
+                await SaveDialogAsync(CaptainDialog.Build(this, $"Uninstall {game.Name}?", SteamAskText(game),
+                    new List<(string, string)> { (game.Name, game.SizeText) }, "Continue"), Path.Combine(folder, $"5-dialog-{t}-game-uninstall.png"));
+                await SaveDialogAsync(CaptainDialog.Build(this, "This cannot be undone.", SteamFinalText(game), null, "Open Steam Uninstall"),
+                    Path.Combine(folder, $"5-dialog-{t}-game-final.png"));
+            }
             await SaveDialogAsync(new ReportDialog(this, ReportKind.Bug, "Files"), Path.Combine(folder, $"5-dialog-{t}-report.png"));
         }
 
