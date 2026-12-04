@@ -104,8 +104,12 @@ public partial class MainWindow : Window
         if (!IsInitialized) return;
         var tab = sender == CleanTab ? Tab.Clean : sender == DownloadsTab ? Tab.Downloads : sender == GamesTab ? Tab.Games : sender == DupesTab ? Tab.Dupes : sender == FilesTab ? Tab.Files : sender == FoldersTab ? Tab.Folders : Tab.Drives;
         if (tab == _tab) return;
-        if (tab == Tab.Downloads) LoadDownloads();
         ShowTab(tab);
+        if (tab == Tab.Downloads)
+        {
+            Forget(OpenDownloadsAsync());
+            return;
+        }
         if (tab == Tab.Clean && !_cleanLooked)
         {
             Forget(LookForJunkAsync(talk: true));
@@ -389,7 +393,7 @@ public partial class MainWindow : Window
         foreach (var row in notMoved) row.Row.IsTicked = false;
         foreach (var scan in _scans.Values) scan.Forget(moved.Concat(gone).Select(r => r.File));
         if (_scan is not null) ShowResult(_scan);
-        if (_tab == Tab.Downloads) LoadDownloads();
+        if (_tab == Tab.Downloads) Forget(LoadDownloadsAsync());
         if (_tab == Tab.Dupes) ForgetDuplicates(moved.Concat(gone).Select(r => r.File.Path));
         LoadDrives();
 
@@ -535,7 +539,7 @@ public partial class MainWindow : Window
         RefreshFooter();
         LoadDrives();
         if (_cleanLooked) Forget(LookForJunkAsync(talk: false));
-        if (_tab == Tab.Downloads) LoadDownloads();
+        if (_tab == Tab.Downloads) Forget(LoadDownloadsAsync());
 
         var message = back.Count == 0
             ? "No file was put back. They may have left the Recycle Bin already (emptied or restored by hand)."
@@ -555,18 +559,26 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Reads the Downloads folder again (fast: only the files right in it). Ticks are kept by path.</summary>
-    private void LoadDownloads()
+    private async Task OpenDownloadsAsync()
+    {
+        await LoadDownloadsAsync();
+        if (_tab == Tab.Downloads) Say(CaptainQuotes.DownloadsPage(_downloadRows.Count));
+    }
+
+    /// <summary>Reads the Downloads folder on a worker thread, so a big folder does not freeze the window.</summary>
+    private async Task LoadDownloadsAsync()
     {
         var ticked = _downloadRows.Where(r => r.IsTicked).Select(r => r.File.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var now = DateTime.Now;
         var downloads = PcFolders.Downloads();
-        _downloadRows = OldDownloads.Find(downloads)
+        var rules = _rules;
+        _downloadRows = await Task.Run(() => OldDownloads.Find(downloads)
             .Select(f =>
             {
                 var where = OldDownloads.Where(f.Path, downloads);
-                return new FileRow(f, _rules.Judge(f), $"Downloaded {OldDownloads.Age(f.LastWrite, now)}{(where.Length > 0 ? " · " + where : "")}");
+                return new FileRow(f, rules.Judge(f), $"Downloaded {OldDownloads.Age(f.LastWrite, now)}{(where.Length > 0 ? " · " + where : "")}");
             })
-            .ToList();
+            .ToList());
         foreach (var row in _downloadRows)
         {
             if (ticked.Contains(row.File.Path)) row.IsTicked = true;

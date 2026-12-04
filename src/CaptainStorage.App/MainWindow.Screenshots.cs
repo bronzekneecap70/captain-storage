@@ -56,6 +56,7 @@ public partial class MainWindow
         await scan;
         await LookForJunkAsync(talk: false);
         await LoadGamesAsync();
+        await LoadDownloadsAsync();
         ShowTab(Tab.Dupes);
         var dupes = FindDuplicatesAsync();
         await Task.Delay(1500);
@@ -73,7 +74,7 @@ public partial class MainWindow
         {
             ("drives", () => ShowTab(Tab.Drives), CaptainQuotes.DrivesPage(true)),
             ("clean", () => ShowTab(Tab.Clean), CaptainQuotes.CleanPage),
-            ("downloads", () => { AgeAll.IsChecked = true; LoadDownloads(); ShowTab(Tab.Downloads); }, CaptainQuotes.DownloadsPage(1)),
+            ("downloads", () => { AgeAll.IsChecked = true; ShowTab(Tab.Downloads); }, CaptainQuotes.DownloadsPage(1)),
             ("games", () => ShowTab(Tab.Games), CaptainQuotes.GamesPage(_gameRows.Count, _gameRows.Count(g => g.NotPlayedLately))),
             ("files", () => ShowTab(Tab.Files), CaptainQuotes.FilesPage),
             ("dupes", () => ShowTab(Tab.Dupes), CaptainQuotes.DupesPage),
