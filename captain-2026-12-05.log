@@ -1,0 +1,56 @@
+03:31:18.519 INFO  [app] Start, version 1.1.1, Windows 11 (build 26100)
+03:31:18.898 INFO  [page] Drives
+03:31:19.270 INFO  [page] Files
+03:31:21.851 INFO  [page] Drives
+03:31:21.854 INFO  [scan] Start C:\
+03:33:21.859 INFO  [scan] Done C:\: 333815 files, 15.4 GB, 0 locked folders, 0 cloud-only files, 120.0 s, stopped
+03:33:21.873 INFO  [page] Files
+03:33:22.338 INFO  [clean] TempFiles: 46 files, 246 MB, CrashDumps: 0 files, 0 bytes, OldInstallers: 0 files, 0 bytes
+03:33:22.352 INFO  [games] Found 6 games (Steam 5, Epic 1, GOG 0)
+03:33:22.360 INFO  [page] Dupes
+03:33:22.445 INFO  [dupes] 0 groups, 0 bytes extra, 0 s
+03:33:23.939 INFO  [page] Drives
+03:33:26.509 INFO  [page] Clean
+03:33:29.072 INFO  [page] Downloads
+03:33:31.630 INFO  [page] Games
+03:33:34.193 INFO  [page] Files
+03:33:36.757 INFO  [page] Dupes
+03:33:39.316 INFO  [page] Folders
+03:33:41.875 INFO  [page] Drives
+03:33:45.373 INFO  [page] Clean
+03:33:47.981 INFO  [page] Downloads
+03:33:50.584 INFO  [page] Games
+03:33:53.208 INFO  [page] Files
+03:33:55.826 INFO  [page] Dupes
+03:33:58.429 INFO  [page] Folders
+03:34:01.035 INFO  [page] Drives
+03:34:04.563 INFO  [page] Clean
+03:34:07.172 INFO  [page] Downloads
+03:34:09.777 INFO  [page] Games
+03:34:12.392 INFO  [page] Files
+03:34:15.016 INFO  [page] Dupes
+03:34:17.620 INFO  [page] Folders
+03:34:20.226 INFO  [page] Drives
+03:34:29.728 INFO  [page] Clean
+03:34:32.290 INFO  [page] Downloads
+03:34:34.851 INFO  [page] Games
+03:34:37.416 INFO  [page] Files
+03:34:39.983 INFO  [page] Dupes
+03:34:42.544 INFO  [page] Folders
+03:34:45.105 INFO  [page] Drives
+03:34:48.586 INFO  [page] Clean
+03:34:51.192 INFO  [page] Downloads
+03:34:53.800 INFO  [page] Games
+03:34:56.409 INFO  [page] Files
+03:34:59.027 INFO  [page] Dupes
+03:35:01.630 INFO  [page] Folders
+03:35:04.232 INFO  [page] Drives
+03:35:07.762 INFO  [page] Clean
+03:35:10.368 INFO  [page] Downloads
+03:35:12.972 INFO  [page] Games
+03:35:15.580 INFO  [page] Files
+03:35:18.205 INFO  [page] Dupes
+03:35:20.811 INFO  [page] Folders
+03:35:23.415 INFO  [page] Drives
+03:35:48.442 INFO  [shots] Screenshots saved
+03:35:48.461 INFO  [app] Close, code 0
