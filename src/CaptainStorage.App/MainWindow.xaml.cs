@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     private List<FileRow> _rows = new();
     private List<CleanRow> _cleanRows = new();
     private List<FileRow> _downloadRows = new();
+    private int _downloadsLoad;
     private List<(string Path, long Size)> _lastMoved = new();
     private List<DuplicateRow> _dupes = new();
     private bool _dupesSearched;
@@ -70,6 +71,7 @@ public partial class MainWindow : Window
                 ? CaptainQuotes.Holiday(HolidayCostume.Current)
                 : CaptainQuotes.DrivesPage(DriveList.Items.Count > 0));
             _idle.Start();
+            WhatsNew.ShowIfNew(this);
             await StartUpdateChecksAsync();
         };
         Closing += (_, _) =>
@@ -394,7 +396,8 @@ public partial class MainWindow : Window
         foreach (var scan in _scans.Values) scan.Forget(moved.Concat(gone).Select(r => r.File));
         if (_scan is not null) ShowResult(_scan);
         if (_tab == Tab.Downloads) Forget(LoadDownloadsAsync());
-        if (_tab == Tab.Dupes) ForgetDuplicates(moved.Concat(gone).Select(r => r.File.Path));
+        // Always, not only on the Duplicate Files page: a moved copy must not count as the copy that stays.
+        if (_dupes.Count > 0) ForgetDuplicates(moved.Concat(gone).Select(r => r.File.Path));
         LoadDrives();
 
         var message = moved.Count == 0
@@ -498,7 +501,10 @@ public partial class MainWindow : Window
         Say(moved.Count > 0 ? CaptainQuotes.Moved(moved.Count, freed) : CaptainQuotes.NothingMoved);
         var movedPaths = moved.Select(r => r.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var scan in _scans.Values) scan.Forget(files.Where(f => movedPaths.Contains(f.Path)));
-        _downloadRows.Clear();
+        // A new list (not Clear): the old one may still be shown on the Old Downloads page.
+        _downloadRows = new();
+        DownloadList.ItemsSource = null;
+        if (_dupes.Count > 0) ForgetDuplicates(movedPaths);
         if (_scan is not null) ShowResult(_scan);
         LoadDrives();
         Forget(LookForJunkAsync(talk: false));
@@ -568,17 +574,21 @@ public partial class MainWindow : Window
     /// <summary>Reads the Downloads folder on a worker thread, so a big folder does not freeze the window.</summary>
     private async Task LoadDownloadsAsync()
     {
-        var ticked = _downloadRows.Where(r => r.IsTicked).Select(r => r.File.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var load = ++_downloadsLoad;
         var now = DateTime.Now;
         var downloads = PcFolders.Downloads();
         var rules = _rules;
-        _downloadRows = await Task.Run(() => OldDownloads.Find(downloads)
+        var rows = await Task.Run(() => OldDownloads.Find(downloads)
             .Select(f =>
             {
                 var where = OldDownloads.Where(f.Path, downloads);
                 return new FileRow(f, rules.Judge(f), $"Downloaded {OldDownloads.Age(f.LastWrite, now)}{(where.Length > 0 ? " · " + where : "")}");
             })
             .ToList());
+        // A newer load started meanwhile: its list wins. Ticks made while this load ran are kept.
+        if (load != _downloadsLoad) return;
+        var ticked = _downloadRows.Where(r => r.IsTicked).Select(r => r.File.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _downloadRows = rows;
         foreach (var row in _downloadRows)
         {
             if (ticked.Contains(row.File.Path)) row.IsTicked = true;
@@ -726,10 +736,14 @@ public partial class MainWindow : Window
     private void ForgetDuplicates(IEnumerable<string> paths)
     {
         var gone = paths.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ticked = _dupes.SelectMany(d => d.Rows).Where(r => r.IsTicked).Select(r => r.File.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         ShowDuplicates(_dupes
             .Select(d => d.Group.Copies.Where(c => !gone.Contains(c.Path)).ToList())
             .Where(c => c.Count > 1)
             .Select(c => new DuplicateGroup(c)));
+        // Keep the user's ticks. KeepOneCopy still unticks the last copy of a file.
+        foreach (var row in _dupes.SelectMany(d => d.Rows))
+            if (ticked.Contains(row.File.Path)) row.IsTicked = true;
     }
 
     private void RefreshDupes()
@@ -857,6 +871,8 @@ public partial class MainWindow : Window
         GamesBar.Visibility = Vis(_gameRows.Count > 0);
         GameList.Visibility = Vis(shown.Count > 0);
         GamesEmpty.Visibility = Vis(shown.Count == 0);
+        // With games, Look Again is in the bar above; the empty card needs its own only when the bar is hidden.
+        GamesEmptyButtons.Visibility = Vis(_gameRows.Count == 0);
         GamesEmptyLine.Text = _gameRows.Count == 0
             ? "Captain Storage found no Steam, Epic or GOG games on this PC."
             : "You played every game in the last 6 months (as far as Steam knows).";
@@ -1115,7 +1131,7 @@ public partial class MainWindow : Window
         // Sidebar: one tab per line, as wide as the sidebar. Top bar: tabs side by side, wrapping when the window is narrow.
         if (tall) TabList.ClearValue(WrapPanel.ItemWidthProperty);
         else TabList.SetBinding(WrapPanel.ItemWidthProperty, new System.Windows.Data.Binding(nameof(ActualWidth)) { Source = SidebarDock });
-        foreach (var tab in new[] { DrivesTab, CleanTab, DownloadsTab, FilesTab, DupesTab, FoldersTab })
+        foreach (var tab in new[] { DrivesTab, CleanTab, DownloadsTab, GamesTab, FilesTab, DupesTab, FoldersTab })
             tab.Margin = tall ? new Thickness(0, 0, 8, 6) : new Thickness(0, 0, 0, 6);
         LogoBlock.Width = tall ? 210 : double.NaN;
 

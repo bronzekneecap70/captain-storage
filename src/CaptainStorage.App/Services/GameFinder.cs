@@ -60,6 +60,8 @@ public static class GameFinder
             {
                 using var game = games.OpenSubKey(id);
                 if (game is null) continue;
+                // A DLC has its own key with the folder of its game; it names the game in dependsOn.
+                if (game.GetValue("dependsOn") is string parent && parent.Length > 0) continue;
                 list.Add((id, game.GetValue("gameName") as string ?? "", game.GetValue("path") as string ?? ""));
             }
         }

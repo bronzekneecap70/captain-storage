@@ -124,6 +124,7 @@ public partial class MainWindow
                 await SaveDialogAsync(CaptainDialog.Build(this, "This cannot be undone.", SteamFinalText(game), null, "Open Steam Uninstall"),
                     Path.Combine(folder, $"5-dialog-{t}-game-final.png"));
             }
+            await SaveDialogAsync(WhatsNew.Preview(this), Path.Combine(folder, $"5-dialog-{t}-whats-new.png"));
             await SaveDialogAsync(new ReportDialog(this, ReportKind.Bug, "Files"), Path.Combine(folder, $"5-dialog-{t}-report.png"));
         }
 

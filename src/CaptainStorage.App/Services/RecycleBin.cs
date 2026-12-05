@@ -182,7 +182,11 @@ public static class RecycleBin
                 {
                     var from = ((string)(item.ExtendedProperty("System.Recycle.DeletedFrom") ?? "")).TrimEnd('\\');
                     string shown = item.Name;
-                    long length = Convert.ToInt64((object)item.Size);
+                    // FolderItem.Size is 32-bit and wrong for files over 2 GB; System.Size is the full 64-bit size.
+                    object? full = null;
+                    try { full = item.ExtendedProperty("System.Size"); }
+                    catch (Exception e) when (e is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
+                    long length = Convert.ToInt64(full ?? (object)item.Size);
                     items.Add((from, shown, length, item));
                 }
                 catch (Exception bad) when (bad is COMException or InvalidCastException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }

@@ -16,7 +16,7 @@
     <Company>Captain Storage</Company>
     <Description>Finds the biggest files and folders. Moves only the files you tick to the Recycle Bin.</Description>
     <!-- "-beta" marks a test build. -->
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
 
     <!-- Reproducible build without local paths or debug files in the .exe. -->
     <Deterministic>true</Deterministic>

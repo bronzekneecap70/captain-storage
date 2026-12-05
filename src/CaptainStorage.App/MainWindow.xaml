@@ -545,7 +545,11 @@
                     <StackPanel>
                         <TextBlock Text="No games found." FontFamily="{StaticResource TitleFont}" FontSize="24" TextWrapping="Wrap"/>
                         <TextBlock x:Name="GamesEmptyLine" Text="Captain Storage found no Steam, Epic or GOG games on this PC."
-                                   Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                   Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,12"/>
+                        <WrapPanel x:Name="GamesEmptyButtons">
+                            <Button Style="{StaticResource GhostButton}" Content="Look Again" Click="GamesRefresh_Click"
+                                    ToolTip="Reads the game lists again, for example after you installed a game."/>
+                        </WrapPanel>
                     </StackPanel>
                 </Border>
             </Grid>

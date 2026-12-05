@@ -203,13 +203,17 @@ public static class ProgramUpdate
     {
         var me = Environment.ProcessId;
         // A renamed program keeps its process name, so the old copy has the same name as this one.
-        foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Environment.ProcessPath!)))
+        var exe = Environment.ProcessPath!;
+        foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)))
         {
             using (p)
             {
                 try
                 {
-                    if (p.Id == me || !string.Equals(p.MainModule?.FileName, oldExe, StringComparison.OrdinalIgnoreCase)) continue;
+                    // Windows may still report the path the old copy started from (before the rename), so both count.
+                    var path = p.MainModule?.FileName;
+                    if (p.Id == me || !(string.Equals(path, oldExe, StringComparison.OrdinalIgnoreCase) ||
+                                        string.Equals(path, exe, StringComparison.OrdinalIgnoreCase))) continue;
                     Log.Info("update", "Closing the old version");
                     p.CloseMainWindow();
                     if (!p.WaitForExit(4000)) p.Kill();
