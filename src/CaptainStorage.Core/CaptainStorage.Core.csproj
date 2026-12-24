@@ -2,7 +2,7 @@
 
   <!-- Logic without Windows UI: scanning, file rules, sizes, holidays, sayings. Tested on any OS. -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>CaptainStorage.Core</RootNamespace>

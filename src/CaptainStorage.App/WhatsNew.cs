@@ -15,6 +15,10 @@ public static class WhatsNew
     /// <summary>The notes for each version, newest first. One short line per change.</summary>
     private static readonly (string Version, string[] Lines)[] Notes =
     {
+        ("1.1.2", new[]
+        {
+            "Now built on .NET 10, Microsoft's current long-term version, so it gets Windows security fixes again (support for .NET 8 ended in November 2026).",
+        }),
         ("1.1.1", new[]
         {
             "Undo Last Move now also finds files bigger than 2 GB in the Recycle Bin.",
