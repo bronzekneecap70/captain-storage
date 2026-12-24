@@ -146,7 +146,7 @@ Windows asks only the first time for each version.
 
 ## 🛠️ Build it yourself
 
-You need Windows, the .NET 8 SDK and Python 3 with Pillow.
+You need Windows, the .NET 10 SDK and Python 3 with Pillow.
 
 ```
 python assets/fetch_fonts.py
